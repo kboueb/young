@@ -8,8 +8,6 @@ export const colors = {
   ink: "#10231A",
   inkSoft: "#3D5146",
   inkMuted: "#56685D",
-  cobalt: "#2438D6",
-  cobaltTint: "#DFE3FB",
   banana: "#FFD426",
   bananaInk: "#352A00",
   leaf: "#128247",
@@ -78,7 +76,7 @@ export function tiltFor(seed: string): number {
 }
 
 const AVATAR_TONES = [
-  { fill: colors.cobalt, text: colors.white },
+  { fill: colors.ink, text: colors.white },
   { fill: colors.leaf, text: colors.white },
   { fill: colors.tomato, text: colors.white },
   { fill: colors.banana, text: colors.bananaInk },

@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "forkmap-mobile",
+    "name": "YouTag",
     "slug": "forkmap-mobile",
+    "scheme": "youtag",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,7 +13,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#FFD426"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -27,10 +28,18 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#FFD426",
           "imageWidth": 200
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "YouTag utilise l’appareil photo pour photographier le plat que tu notes.",
+          "photosPermission": "YouTag accède à tes photos pour illustrer le plat que tu notes."
+        }
+      ],
+      "expo-web-browser"
     ]
   }
 }

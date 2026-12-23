@@ -1,11 +1,31 @@
 import React from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Image } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useAuthStore } from "../stores/useAuthStore";
 import { useSpotsStore } from "../stores/useSpotsStore";
-import { COLORS, BADGE_INFO } from "../types";
-import { getLevelTitle, getXPProgress } from "../lib/xp";
+import { BADGE_INFO, LEVEL_TITLES, type BadgeTone } from "../types";
+import { getLevelFromXP, getLevelTitle, getXPProgress } from "../lib/xp";
+import { KINDS, kindOf, spotTitle } from "../lib/kinds";
+import { colors, fonts, formatScore, text, tiltFor } from "../theme";
+import { Avatar, Button } from "../components/ui";
+import { RoundSticker, ScoreSticker } from "../components/Sticker";
 
-export default function ProfileScreen() {
+const BADGE_TONES: Record<BadgeTone, { fill: string; ink: string }> = {
+  banana: { fill: colors.banana, ink: colors.bananaInk },
+  ink: { fill: colors.ink, ink: colors.white },
+  tomato: { fill: colors.tomato, ink: colors.white },
+  leaf: { fill: colors.leaf, ink: colors.white },
+};
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <View style={styles.stat} accessible accessibilityLabel={`${label} : ${value}`}>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={text.small}>{label}</Text>
+    </View>
+  );
+}
+
+export default function ProfileScreen({ onClose }: { onClose: () => void }) {
   const { profile, logout } = useAuthStore();
   const { spots } = useSpotsStore();
 
@@ -13,110 +33,105 @@ export default function ProfileScreen() {
 
   const mySpots = spots.filter(s => s.user_id === profile.id);
   const avgScore = mySpots.length
-    ? (mySpots.reduce((a, s) => a + s.score, 0) / mySpots.length).toFixed(1) : "—";
+    ? formatScore(mySpots.reduce((a, s) => a + s.score, 0) / mySpots.length) : "—";
+  const likes = mySpots.reduce((a, s) => a + (s.likes?.[0]?.count || 0), 0);
   const { pct, next } = getXPProgress(profile.xp);
-
-  const StatCard = ({ label, value }: { label: string; value: string | number }) => (
-    <View style={styles.statCard}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
+  const level = getLevelFromXP(profile.xp);
+  const isMaxLevel = level >= LEVEL_TITLES.length;
+  const remaining = Math.max(0, next - profile.xp);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{profile.username[0]?.toUpperCase()}</Text>
-        </View>
-        <Text style={styles.username}>{profile.username}</Text>
-        <View style={styles.levelBadge}>
-          <Text style={styles.levelText}>Niv. {profile.level} — {getLevelTitle(profile.level)}</Text>
-        </View>
-
-        {/* XP Bar */}
-        <View style={styles.xpBarContainer}>
-          <View style={styles.xpBarLabels}>
-            <Text style={styles.xpBarLabel}>{profile.xp} XP</Text>
-            <Text style={styles.xpBarLabel}>{next} XP</Text>
-          </View>
-          <View style={styles.xpBarBg}>
-            <View style={[styles.xpBarFill, { width: `${pct * 100}%` }]} />
-          </View>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.identity}>
+        <Avatar name={profile.username} size={72} />
+        <View style={{ flex: 1 }}>
+          <Text style={text.title} numberOfLines={2} accessibilityRole="header">{profile.username}</Text>
+          <Text style={[text.small, { marginTop: 2 }]}>Niveau {level} · {getLevelTitle(level)}</Text>
         </View>
       </View>
 
-      {/* Stats */}
-      <View style={styles.statsRow}>
-        <StatCard label="Spots" value={mySpots.length} />
-        <StatCard label="Moyenne" value={avgScore} />
-        <StatCard label="Likes" value={mySpots.reduce((a, s) => a + (s.likes?.[0]?.count || 0), 0)} />
+      <View style={styles.xpBlock}>
+        <View style={styles.xpLabels}>
+          <Text style={styles.xpValue}>{profile.xp} XP</Text>
+          <Text style={[text.small, { flex: 1, textAlign: "right" }]}>
+            {isMaxLevel ? "Niveau maximum atteint" : `Encore ${remaining} XP avant ${getLevelTitle(level + 1)}`}
+          </Text>
+        </View>
+        <View
+          style={styles.xpTrack}
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}
+        >
+          <View style={[styles.xpFill, { width: `${Math.max(4, pct * 100)}%` }]} />
+        </View>
       </View>
 
-      {/* Badges */}
-      <Text style={styles.sectionTitle}>🏅 Badges</Text>
-      <View style={styles.badgeGrid}>
+      <View style={styles.stats}>
+        <Stat label="Spots" value={mySpots.length} />
+        <View style={styles.statRule} />
+        <Stat label="Note moyenne" value={avgScore} />
+        <View style={styles.statRule} />
+        <Stat label="J'aime reçus" value={likes} />
+      </View>
+
+      <Text style={styles.section}>Badges à décrocher</Text>
+      <View style={styles.sheet}>
         {Object.entries(BADGE_INFO).map(([key, info]) => (
-          <View key={key} style={styles.badgeCard}>
-            <Text style={styles.badgeEmoji}>{info.emoji}</Text>
+          <View key={key} style={styles.badge} accessible accessibilityLabel={`${info.label} : ${info.desc}`}>
+            <RoundSticker icon={info.icon} {...BADGE_TONES[info.tone]} size={60} tilt={tiltFor(key)} />
             <Text style={styles.badgeLabel}>{info.label}</Text>
+            <Text style={styles.badgeDesc}>{info.desc}</Text>
           </View>
         ))}
       </View>
 
-      {/* My spots */}
-      <Text style={styles.sectionTitle}>🍴 Mes spots</Text>
+      <Text style={styles.section}>Mes spots</Text>
       {mySpots.length === 0 ? (
-        <Text style={styles.emptyText}>Aucun spot pour le moment</Text>
+        <View style={styles.empty}>
+          <Text style={[text.body, { color: colors.inkSoft }]}>Tu n'as encore rien noté. Ta première note rapporte 50 XP.</Text>
+          <Button label="Retour à la carte" icon="map-outline" onPress={onClose} style={{ alignSelf: "flex-start" }} />
+        </View>
       ) : (
-        mySpots.map(s => (
-          <View key={s.id} style={styles.spotRow}>
+        mySpots.map((s, i) => (
+          <View key={s.id} style={[styles.spotRow, i > 0 && styles.spotRowRule]}>
+            <ScoreSticker score={s.score} width={58} tilt={tiltFor(s.id)} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.spotName} numberOfLines={1}>{s.restaurant_name}</Text>
-              <Text style={styles.spotDish} numberOfLines={1}>{s.dish_name}</Text>
+              <Text style={text.bodyStrong} numberOfLines={1}>{spotTitle(s)}</Text>
+              <Text style={text.small} numberOfLines={1}>{kindOf(s) === "resto" ? s.restaurant_name : KINDS[kindOf(s)].tab}</Text>
             </View>
-            <Text style={styles.spotScore}>{s.score.toFixed(1)}</Text>
           </View>
         ))
       )}
 
-      {/* Logout */}
-      <TouchableOpacity style={styles.logoutBtn} onPress={logout} activeOpacity={0.8}>
-        <Text style={styles.logoutText}>Se déconnecter</Text>
-      </TouchableOpacity>
+      <Button label="Se déconnecter" icon="logout" variant="danger" onPress={logout} style={styles.logout} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: 20, paddingBottom: 40 },
-  header: { alignItems: "center", marginBottom: 24, paddingTop: 12 },
-  avatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: COLORS.cardLight, borderWidth: 3, borderColor: COLORS.primary, alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  avatarText: { fontSize: 32, fontWeight: "800", color: COLORS.primary },
-  username: { fontSize: 22, fontWeight: "800", color: COLORS.textPrimary, letterSpacing: -0.5 },
-  levelBadge: { backgroundColor: `${COLORS.primary}22`, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, marginTop: 6 },
-  levelText: { color: COLORS.primary, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1 },
-  xpBarContainer: { width: "100%", marginTop: 16 },
-  xpBarLabels: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
-  xpBarLabel: { fontSize: 10, color: COLORS.textMuted, fontWeight: "600" },
-  xpBarBg: { height: 6, backgroundColor: COLORS.cardLight, borderRadius: 3, overflow: "hidden" },
-  xpBarFill: { height: "100%", backgroundColor: COLORS.primary, borderRadius: 3 },
-  statsRow: { flexDirection: "row", gap: 10, marginBottom: 24 },
-  statCard: { flex: 1, backgroundColor: COLORS.card, borderRadius: 16, padding: 16, alignItems: "center", borderWidth: 1, borderColor: COLORS.border },
-  statValue: { fontSize: 22, fontWeight: "800", color: COLORS.primary },
-  statLabel: { fontSize: 10, color: COLORS.textMuted, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 2 },
-  sectionTitle: { fontSize: 14, fontWeight: "700", color: COLORS.textSecondary, marginBottom: 12 },
-  badgeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 24 },
-  badgeCard: { width: "30%", backgroundColor: COLORS.card, borderRadius: 14, padding: 12, alignItems: "center", borderWidth: 1, borderColor: COLORS.border },
-  badgeEmoji: { fontSize: 24, marginBottom: 4 },
-  badgeLabel: { fontSize: 9, color: COLORS.textSecondary, fontWeight: "700", textTransform: "uppercase", textAlign: "center" },
-  spotRow: { flexDirection: "row", alignItems: "center", backgroundColor: COLORS.card, borderRadius: 14, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: COLORS.border },
-  spotName: { fontSize: 14, fontWeight: "700", color: COLORS.textPrimary },
-  spotDish: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
-  spotScore: { fontSize: 18, fontWeight: "800", color: COLORS.primary, marginLeft: 12 },
-  emptyText: { color: COLORS.textMuted, fontSize: 13, textAlign: "center", paddingVertical: 20 },
-  logoutBtn: { marginTop: 24, backgroundColor: `${COLORS.danger}20`, borderWidth: 1, borderColor: `${COLORS.danger}40`, borderRadius: 14, padding: 16, alignItems: "center" },
-  logoutText: { color: COLORS.danger, fontWeight: "700", fontSize: 14 },
+  container: { flex: 1, backgroundColor: colors.ground },
+  identity: { flexDirection: "row", alignItems: "center", gap: 16, paddingHorizontal: 20 },
+  xpBlock: { paddingHorizontal: 20, marginTop: 24, gap: 8 },
+  xpLabels: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  xpValue: { fontFamily: fonts.display, fontSize: 28, color: colors.ink, fontVariant: ["tabular-nums"] },
+  xpTrack: { height: 14, borderRadius: 7, backgroundColor: colors.sunk, overflow: "hidden" },
+  xpFill: { height: "100%", borderRadius: 7, backgroundColor: colors.leaf },
+  stats: { flexDirection: "row", marginTop: 28, marginHorizontal: 20, paddingVertical: 16, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
+  stat: { flex: 1, gap: 2 },
+  statRule: { width: 1, backgroundColor: colors.line, marginHorizontal: 14 },
+  statValue: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, color: colors.ink, fontVariant: ["tabular-nums"] },
+  section: { ...text.heading, paddingHorizontal: 20, marginTop: 36, marginBottom: 14 },
+  // The backing sheet the badge stickers are peeled from.
+  sheet: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: 20, backgroundColor: colors.surface, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 4 },
+  badge: { width: "50%", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, gap: 4 },
+  badgeLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink, marginTop: 6, textAlign: "center" },
+  badgeDesc: { fontFamily: fonts.body, fontSize: 13, lineHeight: 17, color: colors.inkMuted, textAlign: "center" },
+  empty: { paddingHorizontal: 20, gap: 14 },
+  spotRow: { flexDirection: "row", alignItems: "center", gap: 14, marginHorizontal: 20, paddingVertical: 12 },
+  spotRowRule: { borderTopWidth: 1, borderTopColor: colors.line },
+  logout: { marginHorizontal: 20, marginTop: 40 },
 });

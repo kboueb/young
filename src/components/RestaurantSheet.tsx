@@ -1,0 +1,113 @@
+import React from "react";
+import { Image, StyleSheet, Text, View } from "react-native";
+import { styleLabels } from "../types";
+import type { Restaurant, Spot } from "../types";
+import { KINDS, kindOf, placeIcon } from "../lib/kinds";
+import type { RestaurantGroup } from "../stores/useSpotsStore";
+import { formatPrice } from "../lib/price";
+import { OSM_ATTRIBUTION } from "../lib/osm";
+import { colors, fonts, formatScore, scoreTone, text, tiltFor } from "../theme";
+import { Icon, IconButton, PressableScale } from "./ui";
+import { ScoreSticker } from "./Sticker";
+import Sheet from "./Sheet";
+
+interface Props {
+  group: RestaurantGroup;
+  onSelectSpot: (spot: Spot) => void;
+  /** Ouvre l'écran des formules du resto. */
+  onEditStyles: (restaurant: Restaurant) => void;
+  onClose: () => void;
+}
+
+export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, onClose }: Props) {
+  const { restaurant, spots } = group;
+  const fromOsm = spots[0]?.restaurants?.osm_id != null;
+  const count = spots.length;
+  const info = KINDS[kindOf(group.best)];
+  const isResto = kindOf(group.best) === "resto";
+  const place = group.best.restaurants;
+  const placeStyles = place?.styles ?? [];
+
+  return (
+    <Sheet
+      onClose={onClose}
+      header={(close) => (
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name} accessibilityRole="header">{restaurant.name}</Text>
+            <Text style={text.small}>
+              {restaurant.address ? `${restaurant.address} · ` : ""}
+              {info.count(count)}{isResto ? "" : ` · ${formatScore(group.score)} de moyenne`}
+            </Text>
+          </View>
+          <IconButton name="close" label="Fermer" onPress={close} />
+        </View>
+      )}
+    >
+      {isResto && place ? (
+        <View style={styles.styles}>
+          <Text style={[text.small, { flex: 1 }]}>
+            {placeStyles.length ? placeStyles.map((st) => styleLabels[st]).join(" · ") : "Aucune formule renseignée"}
+          </Text>
+          <PressableScale onPress={() => onEditStyles(place)} accessibilityLabel="Modifier les formules du restaurant" style={styles.edit} hitSlop={8}>
+            <Icon name="pencil-outline" size={18} color={colors.leaf} />
+            <Text style={styles.editLabel}>Modifier</Text>
+          </PressableScale>
+        </View>
+      ) : null}
+      {spots.map((spot, i) => (
+        <DishRow key={spot.id} spot={spot} first={i === 0} onPress={() => onSelectSpot(spot)} />
+      ))}
+      {fromOsm ? <Text style={styles.attribution}>{OSM_ATTRIBUTION}</Text> : null}
+    </Sheet>
+  );
+}
+
+function DishRow({ spot, first, onPress }: { spot: Spot; first: boolean; onPress: () => void }) {
+  const tone = scoreTone(spot.score);
+  const price = spot.price != null && spot.currency ? formatPrice(spot.price, spot.currency) : null;
+  const author = spot.profiles?.username;
+  const kind = kindOf(spot);
+  // Un resto liste des plats ; un club ou une activité liste les avis, signés par leur auteur.
+  const title = kind === "resto" ? spot.dish_name ?? "" : author ?? "Anonyme";
+  const details = kind === "resto"
+    ? [price, author ? `par ${author}` : null].filter(Boolean).join(" · ")
+    : [price, spot.description].filter(Boolean).join(" · ");
+
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${formatScore(spot.score)} sur 10${price ? `, ${price}` : ""}`}
+      style={[styles.row, !first && styles.rowDivider]}
+    >
+      {spot.photo_url ? (
+        <Image source={{ uri: spot.photo_url }} style={styles.thumb} resizeMode="cover" />
+      ) : (
+        <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: tone.tint }]}>
+          <Icon name={placeIcon(spot)} size={28} color={colors.ink} />
+        </View>
+      )}
+      <View style={styles.rowText}>
+        <Text style={text.bodyStrong} numberOfLines={2}>{title}</Text>
+        {details ? <Text style={[text.small, styles.details]} numberOfLines={1}>{details}</Text> : null}
+      </View>
+      <ScoreSticker score={spot.score} width={56} tilt={tiltFor(spot.id)} />
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 20, paddingTop: 6 },
+  name: { ...text.title, fontSize: 32, lineHeight: 33, marginBottom: 4 },
+  styles: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 8, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: colors.line },
+  edit: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  editLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.leaf },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, minHeight: 72 },
+  rowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
+  thumb: { width: 56, height: 56, borderRadius: 14 },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  rowText: { flex: 1, gap: 2 },
+  details: { fontVariant: ["tabular-nums"] },
+  attribution: { ...text.small, fontFamily: fonts.body, fontSize: 13, color: colors.inkMuted, marginTop: 16 },
+});

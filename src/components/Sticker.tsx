@@ -56,7 +56,7 @@ export function ScoreSticker({ score, width = 64, tilt = -5, selected, style }: 
       width={width}
       fill={tone.fill}
       ring={tone.text}
-      edge={selected ? colors.cobalt : colors.white}
+      edge={selected ? colors.leaf : colors.white}
       tilt={tilt}
       style={style}
       accessibilityLabel={`Note ${formatScore(score)} sur 10`}
@@ -68,29 +68,20 @@ export function ScoreSticker({ score, width = 64, tilt = -5, selected, style }: 
   );
 }
 
-export function Wordmark({ width = 132, tilt = -4, style }: { width?: number; tilt?: number; style?: StyleProp<ViewStyle> }) {
-  const size = width * 0.215;
-  return (
-    <Oval width={width} fill={colors.cobalt} ring={colors.banana} tilt={tilt} style={style} accessibilityLabel="ForkMap">
-      <Text allowFontScaling={false} style={{ fontFamily: fonts.display, fontSize: size, lineHeight: size * 1.1, color: colors.banana, letterSpacing: 0.5 }}>
-        FORKMAP
-      </Text>
-    </Oval>
-  );
-}
-
 interface RoundStickerProps {
   icon: IconName;
   fill: string;
   ink: string;
   size?: number;
   tilt?: number;
+  /** Couleur du bord découpé, blanc par défaut. */
+  edge?: string;
 }
 
-export function RoundSticker({ icon, fill, ink, size = 60, tilt = 0 }: RoundStickerProps) {
+export function RoundSticker({ icon, fill, ink, size = 60, tilt = 0, edge = colors.white }: RoundStickerProps) {
   const e = Math.max(2, Math.round(size * 0.07));
   return (
-    <View style={[styles.round, shadow, { width: size, height: size, borderRadius: size / 2, padding: e, transform: [{ rotate: `${tilt}deg` }] }]}>
+    <View style={[styles.round, shadow, { width: size, height: size, borderRadius: size / 2, padding: e, backgroundColor: edge, transform: [{ rotate: `${tilt}deg` }] }]}>
       <View style={{ flex: 1, alignSelf: "stretch", borderRadius: size / 2, backgroundColor: fill, alignItems: "center", justifyContent: "center" }}>
         <Icon name={icon} size={size * 0.46} color={ink} />
       </View>

@@ -7,11 +7,28 @@ import Animated, {
   useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming,
 } from "react-native-reanimated";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import Svg, { Path, Rect } from "react-native-svg";
 import { avatarTone, colors, EASE_OUT, fonts, shadow, text } from "../theme";
 
-export type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
+/** Les icônes de la bibliothèque, plus celles dessinées pour l'app quand elle n'en a pas. */
+export type IconName = keyof typeof MaterialCommunityIcons.glyphMap | "hookah";
+
+// Chicha : foyer, plateau, colonne, vase et tuyau. Tracée sur la même grille 24 × 24 que la bibliothèque.
+function HookahIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M7.6 2.5h5.8l-1 2.9H8.6z" fill={color} />
+      <Rect x={6.3} y={6.4} width={8.4} height={1.5} rx={0.75} fill={color} />
+      <Rect x={9.6} y={5} width={1.8} height={8.6} fill={color} />
+      <Path d="M10.5 12.6c-3 0-4.7 2.2-4.7 4.6 0 1.7.9 3.2 2.3 3.8h4.8c1.4-.6 2.3-2.1 2.3-3.8 0-2.4-1.7-4.6-4.7-4.6z" fill={color} />
+      <Path d="M11.4 10.4c4.4 0 7.4 1.6 7.4 5v2.2" stroke={color} strokeWidth={1.6} strokeLinecap="round" fill="none" />
+      <Rect x={17.8} y={17.2} width={2} height={4.3} rx={1} fill={color} />
+    </Svg>
+  );
+}
 
 export function Icon({ name, size = 22, color = colors.ink }: { name: IconName; size?: number; color?: string }) {
+  if (name === "hookah") return <HookahIcon size={size} color={color} />;
   return <MaterialCommunityIcons name={name} size={size} color={color} />;
 }
 
@@ -107,24 +124,42 @@ interface FieldProps extends TextInputProps {
   hint?: string;
 }
 
-export function Field({ label, hint, style, onFocus, onBlur, ...input }: FieldProps) {
+const REVEAL_SIZE = 44;
+
+export function Field({ label, hint, style, onFocus, onBlur, secureTextEntry, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
+  // Un champ secret (mot de passe) reçoit un œil pour afficher ou masquer ce qu'on tape.
+  const [revealed, setRevealed] = useState(false);
   return (
     <View style={styles.field}>
       <View style={styles.fieldLabelRow}>
         <Text style={styles.fieldLabel}>{label}</Text>
         {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
       </View>
+      <View>
       <TextInput
         {...input}
+        secureTextEntry={secureTextEntry && !revealed}
         accessibilityLabel={label}
         placeholderTextColor={colors.inkMuted}
-        selectionColor={colors.cobalt}
-        cursorColor={colors.cobalt}
+        selectionColor={colors.leaf}
+        cursorColor={colors.leaf}
         onFocus={(e) => { setFocused(true); onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); onBlur?.(e); }}
-        style={[styles.input, focused && styles.inputFocused, style]}
+        style={[styles.input, focused && styles.inputFocused, secureTextEntry && styles.inputWithReveal, style]}
       />
+      {secureTextEntry ? (
+        <Pressable
+          onPress={() => setRevealed((v) => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={revealed ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+          hitSlop={4}
+          style={styles.reveal}
+        >
+          <Icon name={revealed ? "eye-off-outline" : "eye-outline"} size={22} color={colors.inkSoft} />
+        </Pressable>
+      ) : null}
+      </View>
     </View>
   );
 }
@@ -136,9 +171,53 @@ interface SegmentedProps<T extends string> {
   floating?: boolean;
 }
 
+/**
+ * Fait couler un indicateur vers une nouvelle position : son bord avant part vite, son bord arrière
+ * le rattrape, si bien qu'il s'étire puis se resserre comme une goutte. `x` est null tant que la
+ * mesure n'est pas connue ; le premier placement est immédiat.
+ * À poser sur un élément absolu et sans enfant : animer sa largeur ne déplace alors rien d'autre et garde ses coins ronds.
+ */
+export function useLiquidSlide(x: number | null, size: number) {
+  const reduced = useReducedMotion();
+  const left = useSharedValue(0);
+  const right = useSharedValue(0);
+  const placed = React.useRef(false);
+
+  useEffect(() => {
+    if (x === null) return;
+    if (!placed.current || reduced) {
+      left.set(x);
+      right.set(x + size);
+      placed.current = true;
+      return;
+    }
+    const goingRight = x > left.get();
+    const lead = { duration: 200, easing: EASE_OUT };
+    const trail = { duration: 440, easing: EASE_OUT };
+    left.set(withTiming(x, goingRight ? trail : lead));
+    right.set(withTiming(x + size, goingRight ? lead : trail));
+  }, [x, size, reduced]);
+
+  return useAnimatedStyle(() => ({ left: left.get(), width: Math.max(0, right.get() - left.get()) }));
+}
+
+const SEG_PAD = 4;
+const SEG_GAP = 2;
+
 export function Segmented<T extends string>({ options, value, onChange, floating }: SegmentedProps<T>) {
+  const [width, setWidth] = useState(0);
+  const index = Math.max(0, options.findIndex((o) => o.key === value));
+  const segment = width ? (width - SEG_PAD * 2 - SEG_GAP * (options.length - 1)) / options.length : 0;
+
+  const pillStyle = useLiquidSlide(segment ? SEG_PAD + index * (segment + SEG_GAP) : null, segment);
+
   return (
-    <View style={[styles.segmented, floating && shadow]} accessibilityRole="tablist">
+    <View
+      style={[styles.segmented, floating && shadow]}
+      accessibilityRole="tablist"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+    >
+      {segment ? <Animated.View style={[styles.segmentPill, pillStyle]} /> : null}
       {options.map((o) => {
         const active = o.key === value;
         return (
@@ -148,7 +227,7 @@ export function Segmented<T extends string>({ options, value, onChange, floating
             accessibilityRole="tab"
             accessibilityLabel={o.label}
             selected={active}
-            style={[styles.segment, active && styles.segmentActive]}
+            style={styles.segment}
           >
             <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]} numberOfLines={1}>{o.label}</Text>
           </PressableScale>
@@ -189,7 +268,8 @@ export function StickIn({ delay = 0, style, children }: { delay?: number; style?
 
 const styles = StyleSheet.create({
   button: { minHeight: 52, borderRadius: 26, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  buttonPrimary: { backgroundColor: colors.cobalt },
+  // Le vert des autocollants de note : le bouton principal reprend la couleur du logo.
+  buttonPrimary: { backgroundColor: colors.leaf },
   buttonSecondary: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink },
   buttonDanger: { backgroundColor: colors.tomatoTint },
   buttonDisabled: { opacity: 0.4 },
@@ -200,10 +280,12 @@ const styles = StyleSheet.create({
   fieldLabel: { ...text.small, color: colors.ink },
   fieldHint: { fontFamily: fonts.body, fontSize: 13, color: colors.inkMuted },
   input: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, minHeight: 50, fontFamily: fonts.body, fontSize: 16, color: colors.ink },
-  inputFocused: { borderColor: colors.cobalt },
+  inputFocused: { borderColor: colors.leaf },
+  inputWithReveal: { paddingRight: REVEAL_SIZE + 6 },
+  reveal: { position: "absolute", right: 4, top: 0, bottom: 0, width: REVEAL_SIZE, alignItems: "center", justifyContent: "center" },
   segmented: { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 24, padding: 4, gap: 2 },
   segment: { flex: 1, minHeight: 40, borderRadius: 20, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
-  segmentActive: { backgroundColor: colors.ink },
+  segmentPill: { position: "absolute", top: SEG_PAD, bottom: SEG_PAD, borderRadius: 20, backgroundColor: colors.ink },
   segmentLabel: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.inkSoft },
   segmentLabelActive: { color: colors.white },
   avatar: { alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.white },
