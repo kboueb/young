@@ -44,26 +44,38 @@ export async function openExternal(url: string): Promise<boolean> {
   }
 }
 
-/** Partage le nom, l'adresse et un lien vers le lieu. Sans menu de partage (ordinateur), copie le tout. */
-export async function shareDestination(to: Destination): Promise<"shared" | "copied" | "dismissed" | "failed"> {
-  const url = placeUrl(to);
-  // Le lien Yango, sans point de départ : il partira de là où se trouve la personne qui le reçoit.
-  const lines = [to.name, to.address, `Y aller en Yango : ${yangoUrl(to)}`].filter(Boolean).join("\n");
+export type ShareResult = "shared" | "copied" | "dismissed" | "failed";
+
+/** Ouvre le menu de partage du téléphone. Sans menu de partage (ordinateur), copie le texte et le lien. */
+async function shareText(title: string, lines: string, url: string): Promise<ShareResult> {
   try {
     if (Platform.OS === "web") {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: to.name, text: lines, url });
+        await navigator.share({ title, text: lines, url });
         return "shared";
       }
       await navigator.clipboard.writeText(`${lines}\n${url}`);
       return "copied";
     }
-    const result = await Share.share({ title: to.name, message: `${lines}\n${url}` });
+    const result = await Share.share({ title, message: `${lines}\n${url}` });
     return result.action === Share.dismissedAction ? "dismissed" : "shared";
   } catch (e) {
     // Refermer le menu de partage n'est pas un échec.
     return (e as { name?: string })?.name === "AbortError" ? "dismissed" : "failed";
   }
+}
+
+/** Partage le nom, l'adresse et un lien vers le lieu. */
+export function shareDestination(to: Destination): Promise<ShareResult> {
+  return shareText(to.name, [to.name, to.address].filter(Boolean).join("\n"), placeUrl(to));
+}
+
+/**
+ * Partage une course Yango vers le lieu. Le lien n'a pas de point de départ :
+ * la course partira de là où se trouve la personne qui le reçoit.
+ */
+export function shareYango(to: Destination): Promise<ShareResult> {
+  return shareText(`Yango vers ${to.name}`, [`Commande un Yango pour ${to.name}`, to.address].filter(Boolean).join("\n"), yangoUrl(to));
 }
 
 /** Le trajet en voiture entre deux points, calculé sur les routes d'OpenStreetMap. Null si le service ne répond pas. */

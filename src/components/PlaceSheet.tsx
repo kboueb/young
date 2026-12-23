@@ -40,7 +40,7 @@ export default function PlaceSheet({ place, onRate, onDirections, onClose }: Pro
       )}
     >
       <Text style={[text.body, { color: colors.inkSoft }]}>
-        Personne ne l'a encore noté. La première note rapporte 150 XP.
+        Personne ne l'a encore noté.
       </Text>
       <DirectionsLink name={place.name} onPress={() => onDirections({ name: place.name, address: place.address, lat: place.lat, lng: place.lng })} style={styles.route} />
       <Button label={info.cta} icon="plus" onPress={() => onRate(place)} style={styles.cta} />

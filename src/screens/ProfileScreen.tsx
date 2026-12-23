@@ -127,7 +127,7 @@ export default function ProfileScreen({ onClose }: { onClose: () => void }) {
       <Text style={styles.section}>Mes spots</Text>
       {mySpots.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={[text.body, { color: colors.inkSoft }]}>Tu n'as encore rien noté. Ta première note rapporte 50 XP.</Text>
+          <Text style={[text.body, { color: colors.inkSoft }]}>Tu n'as encore rien noté.</Text>
           <Button label="Retour à la carte" icon="map-outline" onPress={onClose} style={{ alignSelf: "flex-start" }} />
         </View>
       ) : (

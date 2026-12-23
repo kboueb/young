@@ -10,7 +10,7 @@ import type { IconName } from "../components/ui";
 import { cuisineOf, iconOfPlace, KINDS, kindOf, placeIcon, typeLabelOfPlace } from "../lib/kinds";
 import { distanceMeters } from "../lib/geo";
 import { formatDistance } from "../lib/osm";
-import { fetchRoute, formatDuration, googleMapsUrl, openExternal, shareDestination, yangoUrl, type Destination, type Route } from "../lib/directions";
+import { fetchRoute, formatDuration, googleMapsUrl, openExternal, shareDestination, shareYango, yangoUrl, type Destination, type Route } from "../lib/directions";
 import { currentPosition, storedPosition, type LatLng } from "../lib/location";
 import { placeFromOsm, RADAR_RADII, scanAround } from "../lib/radar";
 import { colors, fonts, formatScore, shadow, text, tiltFor } from "../theme";
@@ -345,14 +345,19 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
     if (!to) return;
     if (choice === "google") { setGoTo(null); void openExternal(googleMapsUrl(to)); return; }
     if (choice === "yango") { setGoTo(null); void openExternal(yangoUrl(to, me)); return; }
-    if (choice === "share") {
-      const result = await shareDestination(to);
+    if (choice === "share" || choice === "share-yango") {
+      const yango = choice === "share-yango";
+      const result = await (yango ? shareYango(to) : shareDestination(to));
       if (result === "dismissed") return;
       setGoTo(null);
-      if (result === "copied") say("Adresse copiée. Colle-la où tu veux.");
+      if (result === "copied") say(yango ? "Lien Yango copié. Colle-le où tu veux." : "Adresse copiée. Colle-la où tu veux.");
       if (result === "failed") say("Le partage n'a pas marché. Réessaie.");
       return;
     }
+    void startRoute(to);
+  };
+  /** Trace le trajet vers le lieu sur la carte. S'il ne peut pas être tracé, propose les autres façons d'y aller. */
+  const startRoute = async (to: Destination) => {
     closeAll();
     const run = ++routeRun.current;
     setTrip(null);
@@ -362,13 +367,14 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
     if (!from) {
       setRouting(false);
       say("Position introuvable. Autorise la localisation pour tracer le trajet.");
+      setGoTo(to);
       return;
     }
     setMe(from);
     const route = await fetchRoute(from, to);
     if (run !== routeRun.current) return;
     setRouting(false);
-    if (!route) { say("Trajet introuvable pour l'instant. Essaie Google Maps."); return; }
+    if (!route) { say("Trajet introuvable pour l'instant. Essaie Google Maps."); setGoTo(to); return; }
     setTrip({ to, route });
     // La carte cadre tout le trajet, avec de la marge pour le bandeau du bas et les commandes du haut.
     const lats = route.coords.map(c => c.latitude), lngs = route.coords.map(c => c.longitude);
@@ -669,7 +675,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
               <Text style={styles.tripTime}>{formatDuration(trip.route.duration)} · {formatDistance(trip.route.distance)}</Text>
               <Text style={text.small} numberOfLines={1}>vers {trip.to.name}</Text>
             </View>
-            <IconButton name="navigation-variant" label="Lancer le guidage dans Google Maps" onPress={() => { void openExternal(googleMapsUrl(trip.to)); }} />
+            <IconButton name="dots-horizontal" label="Yango, Google Maps ou partager" onPress={() => setGoTo(trip.to)} />
             <IconButton name="close" label="Effacer le trajet" onPress={stopTrip} />
           </View>
         </View>
@@ -707,7 +713,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
       )}
 
       {goTo ? (
-        <DirectionsSheet to={goTo} onChoose={chooseDirections} onClose={() => setGoTo(null)} />
+        <DirectionsSheet to={goTo} shown={trip?.to === goTo} onChoose={chooseDirections} onClose={() => setGoTo(null)} />
       ) : selectedSpot ? (
         <SpotBottomSheet
           key={selectedSpot.id}
@@ -715,16 +721,16 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
           onClose={closeAll}
           onBack={openGroup ? () => setSelectedSpot(null) : undefined}
           onEditStyles={editStyles}
-          onDirections={setGoTo}
+          onDirections={startRoute}
           trending={trending.has(restaurantKeyOf(selectedSpot))}
         />
       ) : openGroup ? (
-        <RestaurantSheet group={openGroup} onSelectSpot={setSelectedSpot} onEditStyles={editStyles} onDirections={setGoTo} trending={trending.has(openGroup.key)} onClose={closeAll} />
+        <RestaurantSheet group={openGroup} onSelectSpot={setSelectedSpot} onEditStyles={editStyles} onDirections={startRoute} trending={trending.has(openGroup.key)} onClose={closeAll} />
       ) : selectedPlace ? (
         <PlaceSheet
           key={selectedPlace.id}
           place={selectedPlace}
-          onDirections={setGoTo}
+          onDirections={startRoute}
           onRate={(place) => { setSelectedPlaceId(null); setRatePlace(place); setPendingLatLng(null); setAddOpen(true); }}
           onClose={closeAll}
         />
