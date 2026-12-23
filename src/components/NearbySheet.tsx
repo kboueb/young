@@ -4,8 +4,8 @@ import type { PlaceKind } from "../types";
 import type { IconName } from "./ui";
 import { KINDS } from "../lib/kinds";
 import { formatDistance, OSM_ATTRIBUTION } from "../lib/osm";
-import { colors, text, tiltFor } from "../theme";
-import { Button, Icon, IconButton, PressableScale } from "./ui";
+import { colors, fonts, text, tiltFor } from "../theme";
+import { Icon, IconButton, PressableScale } from "./ui";
 import { ScoreSticker } from "./Sticker";
 import Sheet from "./Sheet";
 
@@ -53,6 +53,11 @@ export default function NearbySheet({ kind, items, radius, partial, onSelect, on
           <View style={{ flex: 1 }}>
             <Text style={styles.title} accessibilityRole="header">Autour de moi</Text>
             <Text style={text.small}>{summary}</Text>
+            {/* Dans l'en-tête, qui ne défile pas : on quitte le radar sans parcourir toute la liste. */}
+            <PressableScale onPress={onDone} accessibilityRole="button" accessibilityLabel="Quitter le radar" style={styles.quit} hitSlop={6}>
+              <Icon name="radar" size={18} color={colors.ink} />
+              <Text style={styles.quitLabel}>Quitter le radar</Text>
+            </PressableScale>
           </View>
           <IconButton name="close" label="Fermer la liste" onPress={close} />
         </View>
@@ -94,7 +99,6 @@ export default function NearbySheet({ kind, items, radius, partial, onSelect, on
         ))}
       </View>
 
-      <Button label="Quitter le radar" variant="secondary" icon="close" onPress={onDone} style={styles.done} />
       <Text style={styles.attribution}>{OSM_ATTRIBUTION}</Text>
     </Sheet>
   );
@@ -108,6 +112,7 @@ const styles = StyleSheet.create({
   rowRule: { borderTopWidth: 1, borderTopColor: colors.line },
   icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.sunk, alignItems: "center", justifyContent: "center" },
   iconRated: { backgroundColor: colors.ink },
-  done: { marginTop: 18 },
+  quit: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, minHeight: 40, paddingHorizontal: 14, marginTop: 12, borderRadius: 20, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.surface },
+  quitLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },
   attribution: { ...text.small, fontSize: 13, color: colors.inkMuted, marginTop: 16 },
 });

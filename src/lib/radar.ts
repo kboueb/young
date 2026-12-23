@@ -2,7 +2,7 @@ import type { PlaceKind, Restaurant } from "../types";
 import { searchAround, searchNearby, type OsmPlace } from "./osm";
 
 /** Rayons balayés, en mètres. Le dernier est la portée maximale du radar. */
-export const RADAR_RADII = [600, 2500];
+export const RADAR_RADII = [600, 1500];
 const MAX_RADIUS = RADAR_RADII[RADAR_RADII.length - 1];
 /** Solution de secours : en dessous de ce nombre de lieux, le rayon suivant est essayé. */
 const ENOUGH = 20;

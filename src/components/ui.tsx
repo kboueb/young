@@ -81,7 +81,9 @@ interface ButtonProps {
 }
 
 export function Button({ label, onPress, variant = "primary", icon, loading, disabled, style }: ButtonProps) {
-  const fg = variant === "primary" ? colors.white : variant === "danger" ? colors.tomato : colors.ink;
+  // Un bouton principal indisponible devient franchement gris : pâlir le vert le laissait passer pour actif.
+  const off = !!disabled && variant === "primary";
+  const fg = off ? colors.inkMuted : variant === "primary" ? colors.white : variant === "danger" ? colors.tomato : colors.ink;
   return (
     <PressableScale
       onPress={onPress}
@@ -92,7 +94,7 @@ export function Button({ label, onPress, variant = "primary", icon, loading, dis
         variant === "primary" && styles.buttonPrimary,
         variant === "secondary" && styles.buttonSecondary,
         variant === "danger" && styles.buttonDanger,
-        disabled && styles.buttonDisabled,
+        disabled && (off ? styles.buttonOff : styles.buttonDisabled),
         style,
       ]}
     >
@@ -119,31 +121,39 @@ export function IconButton({ name, onPress, label, style }: { name: IconName; on
 interface FieldProps extends TextInputProps {
   label: string;
   hint?: string;
+  /** Champ obligatoire : marqué d'un astérisque, et signalé s'il est quitté vide. */
+  required?: boolean;
+  /** Ce qui ne va pas dans la valeur saisie. */
+  error?: string | null;
 }
 
 const REVEAL_SIZE = 44;
 
-export function Field({ label, hint, style, onFocus, onBlur, secureTextEntry, ...input }: FieldProps) {
+export function Field({ label, hint, required, error, style, onFocus, onBlur, secureTextEntry, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
+  // On ne reproche un champ vide qu'une fois qu'il a été visité.
+  const [visited, setVisited] = useState(false);
+  const problem = error ?? (required && visited && !focused && !input.value?.trim() ? "À remplir pour continuer" : null);
   // Un champ secret (mot de passe) reçoit un œil pour afficher ou masquer ce qu'on tape.
   const [revealed, setRevealed] = useState(false);
   return (
     <View style={styles.field}>
       <View style={styles.fieldLabelRow}>
-        <Text style={styles.fieldLabel}>{label}</Text>
-        {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
+        <Text style={styles.fieldLabel}>{label}{required ? <Text style={styles.fieldStar}> *</Text> : null}</Text>
+        {hint ?? (required ? "obligatoire" : null) ? <Text style={styles.fieldHint}>{hint ?? "obligatoire"}</Text> : null}
       </View>
       <View>
       <TextInput
         {...input}
         secureTextEntry={secureTextEntry && !revealed}
-        accessibilityLabel={label}
+        accessibilityLabel={required ? `${label}, obligatoire` : label}
+        aria-invalid={!!problem}
         placeholderTextColor={colors.inkMuted}
         selectionColor={colors.leaf}
         cursorColor={colors.leaf}
         onFocus={(e) => { setFocused(true); onFocus?.(e); }}
-        onBlur={(e) => { setFocused(false); onBlur?.(e); }}
-        style={[styles.input, focused && styles.inputFocused, secureTextEntry && styles.inputWithReveal, style]}
+        onBlur={(e) => { setFocused(false); setVisited(true); onBlur?.(e); }}
+        style={[styles.input, focused && styles.inputFocused, !!problem && styles.inputError, secureTextEntry && styles.inputWithReveal, style]}
       />
       {secureTextEntry ? (
         <Pressable
@@ -157,6 +167,12 @@ export function Field({ label, hint, style, onFocus, onBlur, secureTextEntry, ..
         </Pressable>
       ) : null}
       </View>
+      {problem ? (
+        <View style={styles.fieldProblem} accessibilityLiveRegion="polite">
+          <Icon name="alert-circle-outline" size={16} color={colors.tomato} />
+          <Text style={styles.fieldProblemText}>{problem}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -301,6 +317,7 @@ const styles = StyleSheet.create({
   buttonSecondary: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink },
   buttonDanger: { backgroundColor: colors.tomatoTint },
   buttonDisabled: { opacity: 0.4 },
+  buttonOff: { backgroundColor: colors.line },
   buttonLabel: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 20 },
   iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.line },
   field: { gap: 6 },
@@ -309,6 +326,10 @@ const styles = StyleSheet.create({
   fieldHint: { fontFamily: fonts.body, fontSize: 13, color: colors.inkMuted },
   input: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, minHeight: 50, fontFamily: fonts.body, fontSize: 16, color: colors.ink },
   inputFocused: { borderColor: colors.leaf },
+  inputError: { borderColor: colors.tomato },
+  fieldStar: { color: colors.tomato, fontFamily: fonts.bodyBold },
+  fieldProblem: { flexDirection: "row", alignItems: "center", gap: 6 },
+  fieldProblemText: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.tomato },
   inputWithReveal: { paddingRight: REVEAL_SIZE + 6 },
   reveal: { position: "absolute", right: 4, top: 0, bottom: 0, width: REVEAL_SIZE, alignItems: "center", justifyContent: "center" },
   segmented: { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 24, padding: 4, gap: 2 },

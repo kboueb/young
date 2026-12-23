@@ -190,7 +190,7 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
   };
 
   const handleSubmit = async () => {
-    if (!user || !restaurantChoice || !restaurantName || (isResto && (!dishName.trim() || !cuisine))) return;
+    if (!user || !restaurantChoice || !restaurantName || (isResto && (!dishName.trim() || !cuisine)) || priceError) return;
     setLoading(true);
 
     try {
@@ -254,7 +254,20 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
     onClose();
   };
 
-  const canProceed = (step === 0 && !!restaurantName) || (step === 1 && (!isResto || (!!dishName.trim() && !!cuisine))) || step === 2;
+  // Un prix est optionnel, mais s'il est saisi il doit se lire comme un montant.
+  const priceError = priceInput.trim() && parsePrice(priceInput) === null ? "Montant invalide : des chiffres, plus grand que zéro" : null;
+  // Ce qu'il reste à faire avant de continuer, dit en clair sous le bouton grisé.
+  const missing: string[] = step === 0
+    ? (restaurantName ? [] : ["choisis un lieu"])
+    : step === 1
+      ? [
+        isResto && !dishName.trim() ? "le nom du plat" : null,
+        isResto && !cuisine ? "la cuisine du restaurant" : null,
+        priceError ? "un prix valide" : null,
+      ].filter((m): m is string => !!m)
+      : [];
+  const canProceed = missing.length === 0;
+  const missingText = step === 0 ? "Choisis un lieu pour continuer." : `Pour continuer, il manque ${missing.length > 1 ? `${missing.slice(0, -1).join(", ")} et ${missing[missing.length - 1]}` : missing[0]}.`;
 
   return (
     <AppModal visible={visible} onClose={resetAndClose}>
@@ -314,11 +327,12 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
                 <Icon name="map-marker-outline" size={20} color={colors.leaf} />
                 <Text style={[text.bodyStrong, { flex: 1 }]} numberOfLines={1}>{restaurantName}{knownCuisine ? ` · ${cuisineLabels[knownCuisine]}` : ""}{knownCategory ? ` · ${categoryLabels[knownCategory]}` : ""}</Text>
               </View>
-              {isResto ? <Field label="Plat" value={dishName} onChangeText={setDishName} placeholder="Thiéboudienne" /> : null}
+              {isResto ? <Field label="Plat" required value={dishName} onChangeText={setDishName} placeholder="Thiéboudienne" /> : null}
               <View style={{ gap: 8 }}>
                 <Field
                   label={info.priceLabel}
                   hint="optionnel"
+                  error={priceError}
                   value={priceInput}
                   onChangeText={t => setPriceInput(sanitizePriceInput(t))}
                   placeholder={currency === "XOF" ? "3 500" : "12,50"}
@@ -343,8 +357,11 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
                 </View>
               </View>
               {isResto && !knownCuisine ? <View style={{ gap: 8 }}>
-                <Text style={[text.small, { color: colors.ink }]}>Cuisine du restaurant</Text>
-                <View style={styles.chips} accessibilityRole="radiogroup">
+                <View style={styles.labelRow}>
+                  <Text style={[text.small, { color: colors.ink }]}>Cuisine du restaurant<Text style={styles.star}> *</Text></Text>
+                  <Text style={styles.hint}>obligatoire</Text>
+                </View>
+                <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Cuisine du restaurant, obligatoire">
                   {CUISINES.map(c => {
                     const active = cuisine === c;
                     return (
@@ -446,7 +463,13 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
           )}
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        {!canProceed ? (
+          <View style={styles.missing} accessibilityLiveRegion="polite">
+            <Icon name="information-outline" size={18} color={colors.inkSoft} />
+            <Text style={[text.small, { flex: 1 }]}>{missingText}</Text>
+          </View>
+        ) : null}
+        <View style={[styles.footer, !canProceed && styles.footerJoined, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           {step > 0 && (
             <Button label="Retour" variant="secondary" onPress={() => setStep(step - 1)} />
           )}
@@ -492,5 +515,10 @@ const styles = StyleSheet.create({
   quickBtn: { width: 52, height: 48, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
   quickBtnActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   quickLabel: { fontFamily: fonts.displayBold, fontSize: 22, color: colors.ink },
+  labelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  star: { color: colors.tomato, fontFamily: fonts.bodyBold },
+  hint: { fontFamily: fonts.body, fontSize: 13, color: colors.inkMuted },
+  missing: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.ground },
+  footerJoined: { borderTopWidth: 0, paddingTop: 10 },
   footer: { flexDirection: "row", gap: 12, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.ground },
 });

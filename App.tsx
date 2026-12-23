@@ -14,6 +14,7 @@ import { colors } from "./src/theme";
 import AuthScreen from "./src/screens/AuthScreen";
 import HomeScreen from "./src/screens/HomeScreen";
 import Wordmark from "./src/components/Wordmark";
+import InstallGuide from "./src/components/InstallGuide";
 
 function Splash() {
   return (
@@ -48,6 +49,7 @@ export default function App() {
         ) : (
           <HomeScreen />
         )}
+        {fontsReady && !loading ? <InstallGuide /> : null}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

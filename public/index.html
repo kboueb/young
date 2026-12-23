@@ -67,6 +67,14 @@
   </head>
 
   <body>
+    <script>
+      // Le navigateur propose l'installation très tôt : on garde son invitation pour le tuto de l'app.
+      window.addEventListener("beforeinstallprompt", function (event) {
+        event.preventDefault();
+        window.__youtagInstall = event;
+        window.dispatchEvent(new Event("youtag-installable"));
+      });
+    </script>
     <noscript>YouTag a besoin de JavaScript pour fonctionner.</noscript>
     <div id="root"></div>
   </body>

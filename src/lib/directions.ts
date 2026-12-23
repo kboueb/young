@@ -47,7 +47,8 @@ export async function openExternal(url: string): Promise<boolean> {
 /** Partage le nom, l'adresse et un lien vers le lieu. Sans menu de partage (ordinateur), copie le tout. */
 export async function shareDestination(to: Destination): Promise<"shared" | "copied" | "dismissed" | "failed"> {
   const url = placeUrl(to);
-  const lines = [to.name, to.address].filter(Boolean).join("\n");
+  // Le lien Yango, sans point de départ : il partira de là où se trouve la personne qui le reçoit.
+  const lines = [to.name, to.address, `Y aller en Yango : ${yangoUrl(to)}`].filter(Boolean).join("\n");
   try {
     if (Platform.OS === "web") {
       if (typeof navigator.share === "function") {
