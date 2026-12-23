@@ -114,8 +114,8 @@ export default function SpotBottomSheet({ spot, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 100, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 100, justifyContent: "flex-end" },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   // The extra 48 below the fold hides the gap when the sheet is pulled upward.
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: 48, marginBottom: -48 },
   handle: { width: 40, height: 5, backgroundColor: colors.line, borderRadius: 3, alignSelf: "center", marginTop: 10, marginBottom: 10 },

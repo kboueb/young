@@ -96,13 +96,13 @@ export default function MapScreen() {
   return (
     <View style={styles.container}>
       <MapView
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
         provider={PROVIDER_DEFAULT}
         initialRegion={DAKAR}
         userInterfaceStyle="light"
         mapType={Platform.OS === "ios" ? "mutedStandard" : "standard"}
         customMapStyle={MAP_STYLE}
-        showsPointsOfInterest={false}
+        showsPointsOfInterests={false}
         showsCompass={false}
         toolbarEnabled={false}
         showsUserLocation
