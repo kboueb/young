@@ -12,6 +12,7 @@ import { useSpotsStore, type RestaurantChoice } from "../stores/useSpotsStore";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { reverseGeocode } from "../lib/geo";
 import { getLevelFromXP } from "../lib/xp";
+import { osmFromPlace } from "../lib/radar";
 import { CURRENCIES, DEFAULT_CURRENCY, parsePrice, sanitizePriceInput, type CurrencyCode } from "../lib/price";
 import { colors, fonts, scoreWord, text } from "../theme";
 import { AppModal, Button, Field, Icon, IconButton, PressableScale } from "./ui";
@@ -103,7 +104,9 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
   useEffect(() => {
     if (!visible) return;
     if (initialPlace) {
-      chooseRestaurant({ kind: "existing", restaurant: initialPlace });
+      // Un lieu trouvé par le radar n'est pas encore enregistré : il suit le chemin d'un lieu OpenStreetMap.
+      const fromOsm = osmFromPlace(initialPlace);
+      chooseRestaurant(fromOsm ? { kind: "osm", place: fromOsm } : { kind: "existing", restaurant: initialPlace });
       setLat(initialPlace.lat);
       setLng(initialPlace.lng);
       setAddress(initialPlace.address ?? "");

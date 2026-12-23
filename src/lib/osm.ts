@@ -125,11 +125,11 @@ function joinAddress(parts: (string | undefined)[]): string | null {
 }
 
 /** Lieux nommés d'un univers dans un rayon donné autour d'un point, du plus proche au plus loin. */
-export async function searchNearby(kind: PlaceKind, lat: number, lng: number, radius = 400, signal?: AbortSignal): Promise<OsmPlace[]> {
+export async function searchNearby(kind: PlaceKind, lat: number, lng: number, radius = 400, signal?: AbortSignal, limit = 40): Promise<OsmPlace[]> {
   const clauses = Object.entries(OSM_TAGS[kind])
     .map(([key, values]) => `nwr["${key}"~"^(${values.join("|")})$"]["name"](around:${radius},${lat},${lng});`)
     .join("");
-  const query = `[out:json][timeout:15];(${clauses});out center 40;`;
+  const query = `[out:json][timeout:15];(${clauses});out center ${limit};`;
   let lastError: unknown;
   for (const url of OVERPASS_URLS) {
     try {
@@ -179,10 +179,29 @@ export async function searchByName(kind: PlaceKind, q: string, lat: number, lng:
     lang: "fr",
     bbox: [lng - d, lat - d, lng + d, lat + d].join(","),
   });
-  const tags = Object.entries(OSM_TAGS[kind])
+  const data = await fetchJson(`${PHOTON_URL}?${params}${photonTags(kind)}`, {}, 10000, signal);
+  return photonPlaces(kind, data, lat, lng);
+}
+
+const PHOTON_REVERSE_URL = "https://photon.komoot.io/reverse";
+
+/**
+ * Les lieux d'un univers autour d'un point, du plus proche au plus loin, `limit` au plus.
+ * Contrairement à `searchNearby`, la réponse est déjà triée par distance : dans un quartier dense, ce sont bien les plus proches qui reviennent.
+ */
+export async function searchAround(kind: PlaceKind, lat: number, lng: number, radius: number, limit: number, signal?: AbortSignal): Promise<OsmPlace[]> {
+  const params = new URLSearchParams({ lat: String(lat), lon: String(lng), radius: String(radius / 1000), limit: String(limit), lang: "fr" });
+  const data = await fetchJson(`${PHOTON_REVERSE_URL}?${params}${photonTags(kind)}`, {}, 10000, signal);
+  return photonPlaces(kind, data, lat, lng).filter((p) => p.distance <= radius);
+}
+
+function photonTags(kind: PlaceKind): string {
+  return Object.entries(OSM_TAGS[kind])
     .flatMap(([key, values]) => values.map((v) => `&osm_tag=${key}:${v}`))
     .join("");
-  const data = await fetchJson(`${PHOTON_URL}?${params}${tags}`, {}, 10000, signal);
+}
+
+function photonPlaces(kind: PlaceKind, data: any, lat: number, lng: number): OsmPlace[] {
   return (data.features ?? [])
     .map((f: any) => {
       const p = f.properties ?? {};
@@ -196,7 +215,7 @@ export async function searchByName(kind: PlaceKind, q: string, lat: number, lng:
         lat: pLat,
         lng: pLng,
         address: joinAddress([p.housenumber, p.street, p.city ? `· ${p.city}` : undefined]),
-        // La recherche par nom ne renvoie la balise cuisine que sur certains serveurs (champ `extra`).
+        // La balise cuisine n'est renvoyée que par certains serveurs (champ `extra`).
         cuisine: kind === "resto" ? cuisineFromOsm(p.extra?.cuisine, p.osm_value) : null,
         styles: kind === "resto" ? stylesFromOsm(p.extra?.cuisine) : [],
         category: categoryFromOsm(kind, p.osm_key ? { [p.osm_key]: p.osm_value } : {}),

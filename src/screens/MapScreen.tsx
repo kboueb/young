@@ -7,7 +7,10 @@ import { groupByRestaurant, restaurantKeyOf, trendingKeys, useSpotsStore, type R
 import { useAuthStore } from "../stores/useAuthStore";
 import { RESTO_STYLES, styleIcon, styleLabels, type PlaceKind, type Restaurant, type RestoStyle, type Spot } from "../types";
 import type { IconName } from "../components/ui";
-import { cuisineOf, iconOfPlace, KINDS, kindOf, placeIcon } from "../lib/kinds";
+import { cuisineOf, iconOfPlace, KINDS, kindOf, placeIcon, typeLabelOfPlace } from "../lib/kinds";
+import { distanceMeters } from "../lib/geo";
+import { currentPosition, storedPosition, type LatLng } from "../lib/location";
+import { placeFromOsm, RADAR_RADII, scanAround } from "../lib/radar";
 import { colors, fonts, formatScore, shadow, text, tiltFor } from "../theme";
 import { Avatar, Button, Icon, PressableScale, Segmented, StickIn, useWide } from "../components/ui";
 import { RoundSticker, ScoreSticker } from "../components/Sticker";
@@ -16,9 +19,27 @@ import RestaurantSheet from "../components/RestaurantSheet";
 import PlaceSheet from "../components/PlaceSheet";
 import Wordmark from "../components/Wordmark";
 import AddSpotModal from "../components/AddSpotModal";
+import RadarSweep from "../components/RadarSweep";
+import NearbySheet, { type NearbyItem } from "../components/NearbySheet";
 import RestaurantStylesModal from "../components/RestaurantStylesModal";
 
+// Point de départ quand on ne sait encore rien de la personne : l'app est née à Dakar.
 const DAKAR = { latitude: 14.7167, longitude: -17.4677, latitudeDelta: 0.08, longitudeDelta: 0.08 };
+
+/** La région de carte qui contient un cercle de `radius` mètres autour d'un point, avec un peu de marge. */
+function regionAround(p: LatLng, radius: number): Region {
+  const latitudeDelta = (2 * radius / 111320) * 1.3;
+  return { latitude: p.lat, longitude: p.lng, latitudeDelta, longitudeDelta: latitudeDelta / Math.cos((p.lat * Math.PI) / 180) };
+}
+/** Rayon montré à l'ouverture autour de la personne. */
+const HOME_RADIUS = 3000;
+/** Durée minimale du balayage : assez pour le voir, même quand la réponse arrive tout de suite. */
+const RADAR_MIN_MS = 2200;
+
+/** Le radar : en cours (position encore inconnue ou non), ou terminé avec ce qu'il a trouvé. */
+type Radar =
+  | { phase: "scanning"; center: LatLng | null }
+  | { phase: "done"; center: LatLng; radius: number; found: Restaurant[]; partial: boolean };
 
 const FILTERS = [
   { key: "all", label: "Tous" },
@@ -231,6 +252,13 @@ interface Props {
   onOpenProfile: () => void;
 }
 
+/**
+ * Installée sur iPhone, l'app web reçoit sous la barre d'état un voile fondu dessiné par le système :
+ * il délave ce qui se trouve juste en dessous. On descend les commandes pour les en sortir.
+ * `navigator.standalone` n'existe que sur iOS et ne vaut true que lancé depuis l'écran d'accueil.
+ */
+const STATUS_FADE = Platform.OS === "web" && typeof navigator !== "undefined" && (navigator as { standalone?: boolean }).standalone === true ? 18 : 0;
+
 export default function MapScreen({ kind, onOpenProfile }: Props) {
   const { spots, places, loading, fetchSpots } = useSpotsStore();
   const { profile } = useAuthStore();
@@ -257,10 +285,81 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   const mapRef = useRef<MapView>(null);
   const [region, setRegion] = useState<Region>(DAKAR);
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
+  // Où la carte s'ouvre : la dernière position connue, sinon Dakar. Null le temps de la relire.
+  const [start, setStart] = useState<Region | null>(null);
+  const [me, setMe] = useState<LatLng | null>(null);
+  const [radar, setRadar] = useState<Radar | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  // Un message bref à la place de la notice (localisation refusée…).
+  const [flash, setFlash] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Chaque balayage a son numéro : une réponse arrivée après un arrêt ou un nouveau balayage est ignorée.
+  const radarRun = useRef(0);
+  const centered = useRef(false);
 
   useEffect(() => { fetchSpots(); }, []);
-  // Changer d'univers referme la fiche ouverte : elle appartenait à l'autre.
-  useEffect(() => { setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(null); }, [kind]);
+  // La carte s'ouvre là où se trouve la personne, où qu'elle soit dans le monde.
+  useEffect(() => {
+    let alive = true;
+    storedPosition().then((p) => {
+      if (!alive) return;
+      const r = p ? regionAround(p, HOME_RADIUS) : DAKAR;
+      setStart(r);
+      setRegion(r);
+    });
+    currentPosition().then((p) => { if (alive && p) setMe(p); });
+    return () => { alive = false; };
+  }, []);
+  // Première position obtenue : la carte s'y rend, sauf si elle y est déjà.
+  useEffect(() => {
+    if (!me || !start || centered.current) return;
+    centered.current = true;
+    if (distanceMeters(me.lat, me.lng, start.latitude, start.longitude) < 500) return;
+    const t = setTimeout(() => mapRef.current?.animateToRegion(regionAround(me, HOME_RADIUS), 600), 300);
+    return () => clearTimeout(t);
+  }, [me, start]);
+  // Changer d'univers referme la fiche ouverte et arrête le radar : ils appartenaient à l'autre.
+  useEffect(() => {
+    setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(null);
+    radarRun.current++; setRadar(null); setListOpen(false);
+  }, [kind]);
+  useEffect(() => () => { radarRun.current++; if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+
+  const say = (message: string) => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    setFlash(message);
+    flashTimer.current = setTimeout(() => setFlash(null), 4500);
+  };
+
+  const stopRadar = () => { radarRun.current++; setRadar(null); setListOpen(false); };
+
+  // « Autour de moi » : se localiser, balayer les alentours, puis montrer tout ce qui s'y trouve, noté ou non.
+  const runRadar = async () => {
+    const run = ++radarRun.current;
+    setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(null); setListOpen(false);
+    // Les lieux sans note n'existent que sous « Tous » : le radar y revient.
+    setFilter("all"); setStyleFilter(null);
+    setRadar({ phase: "scanning", center: null });
+    const pos = await currentPosition();
+    if (run !== radarRun.current) return;
+    if (!pos) {
+      setRadar(null);
+      say("Position introuvable. Autorise la localisation pour chercher autour de toi.");
+      return;
+    }
+    setMe(pos);
+    setRadar({ phase: "scanning", center: pos });
+    mapRef.current?.animateToRegion(regionAround(pos, RADAR_RADII[RADAR_RADII.length - 1]), 500);
+    const [scan] = await Promise.all([
+      scanAround(kind, pos.lat, pos.lng).catch(() => null),
+      new Promise((resolve) => setTimeout(resolve, RADAR_MIN_MS)),
+    ]);
+    if (run !== radarRun.current) return;
+    const radius = scan?.radius ?? RADAR_RADII[RADAR_RADII.length - 1];
+    setRadar({ phase: "done", center: pos, radius, found: (scan?.places ?? []).map((p) => placeFromOsm(kind, p)), partial: !scan });
+    mapRef.current?.animateToRegion(regionAround(pos, radius), 500);
+    setListOpen(true);
+  };
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const showXPToast = (amount: number, leveledUp: boolean) => {
@@ -280,17 +379,47 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   });
   const groups = groupByRestaurant(filtered);
   const openGroup = selectedRestaurantKey ? groups.find(g => g.key === selectedRestaurantKey) : undefined;
-  // Les lieux sans note ne passent ni « 8 et plus » ni « Cette semaine » : ils n'apparaissent que sous « Tous », et de près.
-  const showUnrated = filter === "all" && region.longitudeDelta < UNRATED_MAX_DELTA;
+  const radarDone = radar?.phase === "done" ? radar : null;
+  // Les lieux sans note ne passent ni « 8 et plus » ni « Récents » : ils n'apparaissent que sous « Tous », de près ou dans le cercle du radar.
+  const zoomedIn = region.longitudeDelta < UNRATED_MAX_DELTA;
+  const showUnrated = filter === "all" && (zoomedIn || !!radarDone);
   const unrated = useMemo(() => {
     if (!showUnrated) return [];
     const rated = new Set(spots.map(s => s.restaurant_id).filter(Boolean));
-    return places.filter(p => (p.kind ?? "resto") === kind && !rated.has(p.id) && (!activeStyle
+    const ofKind = places.filter(p => (p.kind ?? "resto") === kind);
+    const known = ofKind.filter(p => !rated.has(p.id) && (!activeStyle
       || (activeStyle === "fast-food" ? p.cuisine_type === "fast-food" : !!p.styles?.includes(activeStyle))));
-  }, [spots, places, kind, showUnrated, activeStyle]);
+    if (!radarDone) return known;
+    const { center, radius, found } = radarDone;
+    const inCircle = (p: Restaurant) => distanceMeters(center.lat, center.lng, p.lat, p.lng) <= radius;
+    // Ce que le radar a trouvé et que l'app ne connaît pas encore : ni par son identifiant, ni sous le même nom au même endroit.
+    const savedOsm = new Set(ofKind.filter(p => p.osm_id != null).map(p => `${p.osm_type}:${p.osm_id}`));
+    const fresh = activeStyle ? [] : found.filter(f => !savedOsm.has(`${f.osm_type}:${f.osm_id}`)
+      && !ofKind.some(p => p.name.trim().toLowerCase() === f.name.trim().toLowerCase() && distanceMeters(p.lat, p.lng, f.lat, f.lng) < 60));
+    return [...known.filter(p => zoomedIn || inCircle(p)), ...fresh];
+  }, [spots, places, kind, showUnrated, activeStyle, radarDone, zoomedIn]);
+  // La liste du radar : notés et non notés du cercle, du plus proche au plus loin.
+  const nearby = useMemo<NearbyItem[]>(() => {
+    if (!radarDone) return [];
+    const { center, radius } = radarDone;
+    const from = (lat: number, lng: number) => distanceMeters(center.lat, center.lng, lat, lng);
+    const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
+    return [
+      ...groups.map((g): NearbyItem => ({
+        key: g.key, name: g.restaurant.name, icon: placeIcon(g.best),
+        detail: join(g.best.restaurants ? typeLabelOfPlace(g.best.restaurants) : null, g.restaurant.address),
+        distance: from(g.restaurant.lat, g.restaurant.lng), score: g.score, count: g.spots.length,
+      })),
+      ...unrated.map((p): NearbyItem => ({
+        key: p.id, name: p.name, icon: iconOfPlace(p), detail: join(typeLabelOfPlace(p), p.address),
+        distance: from(p.lat, p.lng), score: null, count: 0,
+      })),
+    ].filter(i => i.distance <= radius).sort((a, b) => a.distance - b.distance);
+  }, [spots, unrated, kind, filter, activeStyle, radarDone]);
   const selectedPlace = selectedPlaceId ? unrated.find(p => p.id === selectedPlaceId) ?? null : null;
   const activeKey = selectedSpot ? restaurantKeyOf(selectedSpot) : selectedRestaurantKey ?? selectedPlace?.id ?? null;
-  const sheetOpen = !!selectedSpot || !!openGroup || !!selectedPlace;
+  const showList = listOpen && !!radarDone && !selectedSpot && !openGroup && !selectedPlace;
+  const sheetOpen = !!selectedSpot || !!openGroup || !!selectedPlace || showList;
   const clusters = useMemo(() => clusterItems([
     ...groups.map((g): MapItem => ({ key: g.key, lat: g.restaurant.lat, lng: g.restaurant.lng, score: g.score, group: g })),
     ...unrated.map((p): MapItem => ({ key: p.id, lat: p.lat, lng: p.lng, score: -1, place: p })),
@@ -310,7 +439,18 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
     }, 350);
   };
 
-  const closeAll = () => { setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(null); };
+  const closeAll = () => { setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(null); setListOpen(false); };
+
+  // Depuis la liste du radar : la carte se rend sur le lieu et ouvre sa fiche.
+  const openNearby = (item: NearbyItem) => {
+    setListOpen(false);
+    const group = groups.find(g => g.key === item.key);
+    const place = group ? null : unrated.find(p => p.id === item.key);
+    const at = group ? group.restaurant : place;
+    if (!at) return;
+    if (group) openRestaurant(group); else { setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(item.key); }
+    mapRef.current?.animateToRegion({ latitude: at.lat, longitude: at.lng, latitudeDelta: CLUSTER_MIN_DELTA, longitudeDelta: CLUSTER_MIN_DELTA }, 400);
+  };
 
   const openRestaurant = (group: RestaurantGroup) => {
     setSelectedPlaceId(null);
@@ -324,7 +464,10 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   };
 
   const hasPlaces = places.some(p => (p.kind ?? "resto") === kind);
-  const notice = loading && inKind.length === 0
+  const scanning = radar?.phase === "scanning";
+  // Sous 390 points de large, deux boutons à libellé ne tiennent pas côte à côte : le radar garde son icône seule.
+  const compact = mapSize.width > 0 && mapSize.width < 390;
+  const notice = flash ? flash : scanning ? (radar.center ? "Recherche des lieux autour de toi…" : "Localisation…") : loading && inKind.length === 0
     ? info.map.loading
     : filtered.length === 0 && !showUnrated
       // Rien de noté, mais des lieux attendent leur première note : on dit comment les faire apparaître.
@@ -333,12 +476,12 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
 
   return (
     <View style={styles.container} onLayout={(e) => setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-      <MapView
+      {start ? <MapView
         ref={mapRef}
         onRegionChangeComplete={setRegion}
         style={StyleSheet.absoluteFill}
         provider={PROVIDER_DEFAULT}
-        initialRegion={DAKAR}
+        initialRegion={start}
         userInterfaceStyle="light"
         mapType={Platform.OS === "ios" ? "mutedStandard" : "standard"}
         customMapStyle={MAP_STYLE}
@@ -381,9 +524,21 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
             />
           );
         })}
-      </MapView>
+        {/* La carte du web ne sait pas montrer la position : on la pose nous-mêmes. */}
+        {Platform.OS === "web" && me ? (
+          <Marker coordinate={{ latitude: me.lat, longitude: me.lng }} anchor={{ x: 0.5, y: 0.5 }} zIndex={2} accessibilityLabel="Ta position">
+            <View style={styles.meDot} />
+          </Marker>
+        ) : null}
+      </MapView> : null}
 
-      <View style={[styles.top, wide && styles.topWide, { paddingTop: insets.top + (wide ? 16 : 8) }]} pointerEvents="box-none">
+      {scanning ? (
+        <View style={styles.radar} pointerEvents="none">
+          <RadarSweep size={Math.max(160, Math.min(mapSize.width, mapSize.height) * 0.82)} />
+        </View>
+      ) : null}
+
+      <View style={[styles.top, wide && styles.topWide, { paddingTop: insets.top + STATUS_FADE + (wide ? 16 : 8) }]} pointerEvents="box-none">
         <View style={styles.topRow} pointerEvents="box-none">
           <Wordmark size={34} />
           {profile ? (
@@ -439,6 +594,26 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
 
       {!sheetOpen && (
         <View style={styles.cta} pointerEvents="box-none">
+          {compact ? (
+            <PressableScale
+              onPress={radarDone ? () => setListOpen(true) : runRadar}
+              disabled={scanning}
+              accessibilityRole="button"
+              accessibilityLabel={radarDone ? `Voir les ${nearby.length} lieux autour de moi` : "Chercher autour de moi"}
+              style={[styles.radarRound, shadow, radarDone && styles.radarOn]}
+            >
+              <Icon name="radar" size={24} color={radarDone ? colors.white : colors.ink} />
+            </PressableScale>
+          ) : (
+            <Button
+              label={radarDone ? `Liste (${nearby.length})` : "Autour de moi"}
+              icon="radar"
+              variant="secondary"
+              loading={scanning}
+              onPress={radarDone ? () => setListOpen(true) : runRadar}
+              style={shadow}
+            />
+          )}
           <Button
             label={info.cta}
             icon="plus"
@@ -466,6 +641,16 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
           onRate={(place) => { setSelectedPlaceId(null); setRatePlace(place); setPendingLatLng(null); setAddOpen(true); }}
           onClose={closeAll}
         />
+      ) : showList && radarDone ? (
+        <NearbySheet
+          kind={kind}
+          items={nearby}
+          radius={radarDone.radius}
+          partial={radarDone.partial}
+          onSelect={openNearby}
+          onClose={() => setListOpen(false)}
+          onDone={stopRadar}
+        />
       ) : null}
 
       <AddSpotModal
@@ -483,7 +668,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
         <Animated.View
           key={toast.key}
           exiting={FadeOut.duration(180)}
-          style={[styles.toastWrap, { top: insets.top + (kind === "resto" ? 184 : 124) }]}
+          style={[styles.toastWrap, { top: insets.top + STATUS_FADE + (kind === "resto" ? 184 : 124) }]}
           pointerEvents="none"
           accessibilityLiveRegion="polite"
         >
@@ -532,7 +717,11 @@ const styles = StyleSheet.create({
   xpChipText: { fontFamily: fonts.displayBold, fontSize: 18, color: colors.bananaInk, fontVariant: ["tabular-nums"] },
   notice: { alignSelf: "center", backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
   noticeText: { ...text.small, color: colors.ink },
-  cta: { position: "absolute", left: 0, right: 0, bottom: 20, alignItems: "center" },
+  cta: { position: "absolute", left: 0, right: 0, bottom: 20, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 10, paddingHorizontal: 16 },
+  radar: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
+  radarRound: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink, alignItems: "center", justifyContent: "center" },
+  radarOn: { backgroundColor: colors.ink },
+  meDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.leaf, borderWidth: 3, borderColor: colors.white, boxShadow: "0 0 0 6px rgba(18,130,71,0.18)" },
   toastWrap: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   toast: { backgroundColor: colors.white, borderRadius: 40, padding: 4, transform: [{ rotate: "-3deg" }] },
   toastInner: { backgroundColor: colors.banana, borderRadius: 36, paddingHorizontal: 28, paddingVertical: 10, alignItems: "center" },
