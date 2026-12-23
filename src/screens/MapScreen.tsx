@@ -3,7 +3,7 @@ import { Image, Platform, ScrollView, StyleSheet, Text, View } from "react-nativ
 import MapView, { Marker, PROVIDER_DEFAULT, type Region } from "react-native-maps";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { groupByRestaurant, restaurantKeyOf, useSpotsStore, type RestaurantGroup } from "../stores/useSpotsStore";
+import { groupByRestaurant, restaurantKeyOf, trendingKeys, useSpotsStore, type RestaurantGroup } from "../stores/useSpotsStore";
 import { useAuthStore } from "../stores/useAuthStore";
 import { RESTO_STYLES, styleIcon, styleLabels, type PlaceKind, type Restaurant, type RestoStyle, type Spot } from "../types";
 import type { IconName } from "../components/ui";
@@ -22,7 +22,8 @@ const DAKAR = { latitude: 14.7167, longitude: -17.4677, latitudeDelta: 0.08, lon
 const FILTERS = [
   { key: "all", label: "Tous" },
   { key: "top", label: "8 et plus" },
-  { key: "recent", label: "Cette semaine" },
+  { key: "recent", label: "Récents" },
+  { key: "trend", label: "Tendance" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["key"];
 
@@ -52,7 +53,7 @@ const MAP_STYLE = [
 ];
 
 // Un lieu sur la carte : l'icône de son univers, et sa note en badge (meilleur plat d'un resto, moyenne des avis sinon).
-function RestaurantPin({ group, selected, onPress }: { group: RestaurantGroup; selected: boolean; onPress: () => void }) {
+function RestaurantPin({ group, selected, trending, onPress }: { group: RestaurantGroup; selected: boolean; trending: boolean; onPress: () => void }) {
   const { best, restaurant } = group;
   const count = group.spots.length;
   const kind = kindOf(best);
@@ -64,20 +65,20 @@ function RestaurantPin({ group, selected, onPress }: { group: RestaurantGroup; s
     setTracks(true);
     const t = setTimeout(() => setTracks(false), 600);
     return () => clearTimeout(t);
-  }, [selected, score, count]);
+  }, [selected, score, count, trending]);
 
   return (
     <Marker
       coordinate={{ latitude: restaurant.lat, longitude: restaurant.lng }}
       anchor={{ x: 0.5, y: 0.5 }}
-      zIndex={selected ? 999 : Math.round(score * 10)}
+      zIndex={selected ? 999 : Math.round(score * 10) + (trending ? 100 : 0)}
       tracksViewChanges={tracks}
       onPress={onPress}
-      accessibilityLabel={kind !== "resto"
+      accessibilityLabel={(trending ? "Tendance. " : "") + (kind !== "resto"
         ? `${restaurant.name}, ${formatScore(score)} sur 10, ${KINDS[kind].count(count)}`
         : count > 1
           ? `${restaurant.name}, ${count} plats notés, meilleur : ${best.dish_name} ${formatScore(score)} sur 10`
-          : `${restaurant.name}, ${best.dish_name} ${formatScore(score)} sur 10`}
+          : `${restaurant.name}, ${best.dish_name} ${formatScore(score)} sur 10`)}
     >
       <View style={styles.pin}>
         <RoundSticker
@@ -90,6 +91,11 @@ function RestaurantPin({ group, selected, onPress }: { group: RestaurantGroup; s
           edge={selected ? colors.ink : colors.white}
         />
         <ScoreSticker score={score} width={44} tilt={tiltFor(group.key)} style={styles.pinScore} />
+        {trending ? (
+          <View style={[styles.pinTrend, shadow]}>
+            <Icon name="fire" size={14} color={colors.banana} />
+          </View>
+        ) : null}
         {count > 1 ? (
           <View style={[styles.pinCount, shadow]}>
             <Text allowFontScaling={false} style={styles.pinCountText}>{count > 99 ? "99+" : count}</Text>
@@ -262,9 +268,11 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   };
 
   const inKind = spots.filter(s => kindOf(s) === kind);
+  const trending = useMemo(() => trendingKeys(inKind), [spots, kind]);
   const filtered = inKind.filter(s => {
     if (activeStyle && !matchesStyle(s, activeStyle)) return false;
     if (filter === "top") return s.score >= 8;
+    if (filter === "trend") return trending.has(restaurantKeyOf(s));
     if (filter === "recent") return Date.now() - new Date(s.created_at).getTime() < 7 * 86400000;
     return true;
   });
@@ -366,6 +374,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
               key={group.key}
               group={group}
               selected={activeKey === group.key}
+              trending={trending.has(group.key)}
               onPress={() => openRestaurant(group)}
             />
           );
@@ -442,9 +451,10 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
           onClose={closeAll}
           onBack={openGroup ? () => setSelectedSpot(null) : undefined}
           onEditStyles={editStyles}
+          trending={trending.has(restaurantKeyOf(selectedSpot))}
         />
       ) : openGroup ? (
-        <RestaurantSheet group={openGroup} onSelectSpot={setSelectedSpot} onEditStyles={editStyles} onClose={closeAll} />
+        <RestaurantSheet group={openGroup} onSelectSpot={setSelectedSpot} onEditStyles={editStyles} trending={trending.has(openGroup.key)} onClose={closeAll} />
       ) : selectedPlace ? (
         <PlaceSheet
           key={selectedPlace.id}
@@ -493,6 +503,7 @@ const styles = StyleSheet.create({
   pin: { paddingTop: 6, paddingLeft: 6, paddingRight: 26, paddingBottom: 18 },
   // Le badge de note mord sur le bas droit de l'icône, comme une étiquette collée dessus.
   pinScore: { position: "absolute", right: 2, bottom: 2 },
+  pinTrend: { position: "absolute", top: 0, left: 0, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.ink, borderWidth: 2, borderColor: colors.white, alignItems: "center", justifyContent: "center" },
   // Le compteur de notes, en haut à droite de l'icône : blanc pour se détacher de la pastille sombre.
   pinCount: { position: "absolute", top: 0, left: 38, minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, backgroundColor: colors.white, alignItems: "center", justifyContent: "center" },
   pinCountText: { fontFamily: fonts.displayBold, fontSize: 14, lineHeight: 16, color: colors.ink, fontVariant: ["tabular-nums"] },

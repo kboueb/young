@@ -110,6 +110,26 @@ export function restaurantKeyOf(s: Spot): string {
   return s.restaurant_id ?? legacyKey(s);
 }
 
+/** Nombre de personnes différentes qui doivent avoir noté un lieu sur la période pour qu'il passe « Tendance ». */
+export const TREND_PEOPLE = 5;
+export const TREND_DAYS = 7;
+
+/**
+ * Les lieux dont on parle : notés par au moins TREND_PEOPLE personnes différentes ces TREND_DAYS derniers jours.
+ * On compte les personnes et non les notes, pour qu'un seul habitué ne suffise pas, et le tag s'éteint de lui-même.
+ */
+export function trendingKeys(spots: Spot[], now = Date.now()): Set<string> {
+  const since = now - TREND_DAYS * 86400000;
+  const people = new Map<string, Set<string>>();
+  for (const s of spots) {
+    if (new Date(s.created_at).getTime() < since) continue;
+    const key = restaurantKeyOf(s);
+    const set = people.get(key);
+    if (set) set.add(s.user_id); else people.set(key, new Set([s.user_id]));
+  }
+  return new Set([...people].filter(([, set]) => set.size >= TREND_PEOPLE).map(([key]) => key));
+}
+
 export function groupByRestaurant(spots: Spot[]): RestaurantGroup[] {
   const groups = new Map<string, Spot[]>();
   for (const s of spots) {

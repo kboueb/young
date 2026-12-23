@@ -89,7 +89,19 @@ export function RoundSticker({ icon, fill, ink, size = 60, tilt = 0, edge = colo
   );
 }
 
+/** L'étiquette d'un lieu « Tendance » : encre et flamme banane, pour ne ressembler à aucune couleur de note. */
+export function TrendTag({ style }: { style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.trend, style]} accessible accessibilityLabel="Tendance : beaucoup de notes cette semaine">
+      <Icon name="fire" size={15} color={colors.banana} />
+      <Text allowFontScaling={false} style={styles.trendText}>Tendance</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  trend: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 4, height: 26, paddingLeft: 8, paddingRight: 10, borderRadius: 13, backgroundColor: colors.ink },
+  trendText: { fontFamily: fonts.displayBold, fontSize: 15, lineHeight: 17, color: colors.white },
   disc: { position: "absolute" },
   round: { backgroundColor: colors.white },
 });

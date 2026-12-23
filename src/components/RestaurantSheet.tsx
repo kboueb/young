@@ -8,7 +8,7 @@ import { formatPrice } from "../lib/price";
 import { OSM_ATTRIBUTION } from "../lib/osm";
 import { colors, fonts, formatScore, scoreTone, text, tiltFor } from "../theme";
 import { Icon, IconButton, PressableScale } from "./ui";
-import { ScoreSticker } from "./Sticker";
+import { ScoreSticker, TrendTag } from "./Sticker";
 import Sheet from "./Sheet";
 
 interface Props {
@@ -16,10 +16,12 @@ interface Props {
   onSelectSpot: (spot: Spot) => void;
   /** Ouvre l'écran des formules du resto. */
   onEditStyles: (restaurant: Restaurant) => void;
+  /** Le lieu est « Tendance » en ce moment. */
+  trending?: boolean;
   onClose: () => void;
 }
 
-export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, onClose }: Props) {
+export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, trending, onClose }: Props) {
   const { restaurant, spots } = group;
   const fromOsm = spots[0]?.restaurants?.osm_id != null;
   const count = spots.length;
@@ -34,6 +36,7 @@ export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, onC
       header={(close) => (
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
+            {trending ? <TrendTag style={styles.trend} /> : null}
             <Text style={styles.name} accessibilityRole="header">{restaurant.name}</Text>
             <Text style={text.small}>
               {restaurant.address ? `${restaurant.address} · ` : ""}
@@ -100,6 +103,7 @@ function DishRow({ spot, first, onPress }: { spot: Spot; first: boolean; onPress
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 20, paddingTop: 6 },
   name: { ...text.title, fontSize: 32, lineHeight: 33, marginBottom: 4 },
+  trend: { marginBottom: 8 },
   styles: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 8, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: colors.line },
   edit: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
   editLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.leaf },

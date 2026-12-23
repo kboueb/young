@@ -7,7 +7,7 @@ import { getLevelTitle } from "../lib/xp";
 import { formatPrice } from "../lib/price";
 import { colors, fonts, scoreTone, scoreWord, text, tiltFor } from "../theme";
 import { Avatar, Icon, IconButton, PressableScale } from "./ui";
-import { ScoreSticker } from "./Sticker";
+import { ScoreSticker, TrendTag } from "./Sticker";
 import Sheet from "./Sheet";
 
 interface Props {
@@ -17,12 +17,14 @@ interface Props {
   onBack?: () => void;
   /** Ouvre l'écran des formules du resto. */
   onEditStyles: (restaurant: Restaurant) => void;
+  /** Le lieu est « Tendance » en ce moment. */
+  trending?: boolean;
 }
 
 const PHOTO_H = 176;
 const STICKER_W = 104;
 
-export default function SpotBottomSheet({ spot, onClose, onBack, onEditStyles }: Props) {
+export default function SpotBottomSheet({ spot, onClose, onBack, onEditStyles, trending }: Props) {
   const place = spot.restaurants;
   const profile = spot.profiles;
   const likeCount = spot.likes?.[0]?.count || 0;
@@ -56,6 +58,7 @@ export default function SpotBottomSheet({ spot, onClose, onBack, onEditStyles }:
         </>
       )}
     >
+      {trending ? <TrendTag style={{ marginBottom: 8 }} /> : null}
       <Text style={styles.dish}>{title}</Text>
       <Text style={styles.verdict}>{scoreWord(spot.score)}</Text>
 
