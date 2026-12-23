@@ -5,7 +5,9 @@ import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "../stores/useAuthStore";
 import { colors, EASE_SHEET, fonts, text } from "../theme";
-import { Button, Field, PressableScale, Segmented, StickIn } from "../components/ui";
+import { Button, Field, PressableScale, Segmented, StickIn, useWide } from "../components/ui";
+import MapIllustration from "../components/MapIllustration";
+import Wordmark from "../components/Wordmark";
 import { ScoreSticker } from "../components/Sticker";
 
 // Le « G » de Google, dans ses couleurs officielles : sa charte l'impose sur un bouton de connexion.
@@ -30,6 +32,7 @@ type Mode = (typeof MODES)[number]["key"];
 export default function AuthScreen() {
   const { login, register, loginWithGoogle } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const wide = useWide();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -61,20 +64,23 @@ export default function AuthScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.container}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={[styles.container, wide && styles.split]}>
+      {wide ? <MapIllustration /> : null}
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}
+        style={wide ? styles.side : undefined}
+        contentContainerStyle={[styles.content, wide && styles.contentWide, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.stickers} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {/* Sur grand écran, la carte dessinée à gauche porte déjà les autocollants. */}
+        {wide ? null : <View style={styles.stickers} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <StickIn delay={80} style={styles.stickerA}><ScoreSticker score={9.5} width={148} tilt={-7} /></StickIn>
           <StickIn delay={200} style={styles.stickerB}><ScoreSticker score={7} width={104} tilt={6} /></StickIn>
           <StickIn delay={320} style={styles.stickerC}><ScoreSticker score={4.5} width={76} tilt={-3} /></StickIn>
-        </View>
+        </View>}
 
-        <Text style={styles.wordmark} accessibilityRole="header">YouTag</Text>
-        <Text style={styles.tagline}>La carte des gourmands. Chaque plat a sa note, collée là où on le mange.</Text>
+        <Wordmark size={68} />
+        <Text style={styles.tagline}>Où manger, où sortir, quoi faire : les adresses notées par ceux qui y sont allés.</Text>
 
         <View style={styles.form}>
           <Segmented options={MODES} value={mode} onChange={setMode} />
@@ -143,13 +149,17 @@ export default function AuthScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.ground },
-  content: { flexGrow: 1, paddingHorizontal: 24 },
+  // Sur un écran large, le formulaire reste une colonne de la largeur d'un téléphone, au centre.
+  content: { flexGrow: 1, paddingHorizontal: 24, width: "100%", maxWidth: 460, alignSelf: "center" },
+  // Grand écran : la carte dessinée à gauche, la connexion dans une colonne à droite.
+  split: { flexDirection: "row" },
+  side: { flexGrow: 0, width: 520, backgroundColor: colors.ground, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
+  contentWide: { justifyContent: "center", paddingHorizontal: 48 },
   stickers: { height: 168, marginBottom: 20 },
   stickerA: { position: "absolute", left: 0, top: 8 },
   stickerB: { position: "absolute", left: 132, top: 78 },
   stickerC: { position: "absolute", left: 206, top: 18 },
-  wordmark: { ...text.title, fontSize: 68, lineHeight: 66, letterSpacing: -1 },
-  tagline: { ...text.body, color: colors.inkSoft, marginTop: 8, maxWidth: 320 },
+  tagline: { ...text.body, color: colors.inkSoft, marginTop: 14, maxWidth: 320 },
   form: { gap: 16, marginTop: 36 },
   rest: { gap: 16 },
   or: { flexDirection: "row", alignItems: "center", gap: 12 },

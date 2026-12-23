@@ -18,7 +18,14 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "YouTag",
+      "shortName": "YouTag",
+      "lang": "fr",
+      "themeColor": "#EEF3EA",
+      "backgroundColor": "#FFD426"
     },
     "plugins": [
       "expo-font",

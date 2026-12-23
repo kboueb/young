@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Alert, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as Location from "expo-location";
@@ -14,7 +14,7 @@ import { reverseGeocode } from "../lib/geo";
 import { getLevelFromXP } from "../lib/xp";
 import { CURRENCIES, DEFAULT_CURRENCY, parsePrice, sanitizePriceInput, type CurrencyCode } from "../lib/price";
 import { colors, fonts, scoreWord, text } from "../theme";
-import { Button, Field, Icon, IconButton, PressableScale } from "./ui";
+import { AppModal, Button, Field, Icon, IconButton, PressableScale } from "./ui";
 import { ScoreSticker } from "./Sticker";
 import RestaurantPicker from "./RestaurantPicker";
 
@@ -254,7 +254,7 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
   const canProceed = (step === 0 && !!restaurantName) || (step === 1 && (!isResto || (!!dishName.trim() && !!cuisine))) || step === 2;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={resetAndClose}>
+    <AppModal visible={visible} onClose={resetAndClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.container}>
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
@@ -454,7 +454,7 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
           )}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </AppModal>
   );
 }
 

@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Modal, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RESTO_STYLES, styleIcon, styleLabels, type Restaurant, type RestoStyle } from "../types";
 import { useSpotsStore } from "../stores/useSpotsStore";
 import { colors, fonts, text } from "../theme";
-import { Button, Icon, IconButton, PressableScale } from "./ui";
+import { AppModal, Button, Icon, IconButton, PressableScale } from "./ui";
 
 interface Props {
   /** Le resto dont on modifie les formules, ou null quand l'écran est fermé. */
@@ -48,7 +48,7 @@ export default function RestaurantStylesModal({ restaurant, onClose }: Props) {
   };
 
   return (
-    <Modal visible={!!restaurant} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <AppModal visible={!!restaurant} onClose={onClose}>
       <View style={styles.container}>
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
@@ -92,7 +92,7 @@ export default function RestaurantStylesModal({ restaurant, onClose }: Props) {
           <Button label="Enregistrer" onPress={save} loading={saving} disabled={!changed} style={{ flex: 1 }} />
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 

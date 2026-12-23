@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import MapView, { Marker, PROVIDER_DEFAULT, type Region } from "react-native-maps";
+import MapView, { Marker, PROVIDER_DEFAULT, type Region } from "../components/Map";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { groupByRestaurant, restaurantKeyOf, trendingKeys, useSpotsStore, type RestaurantGroup } from "../stores/useSpotsStore";
@@ -9,11 +9,12 @@ import { RESTO_STYLES, styleIcon, styleLabels, type PlaceKind, type Restaurant, 
 import type { IconName } from "../components/ui";
 import { cuisineOf, iconOfPlace, KINDS, kindOf, placeIcon } from "../lib/kinds";
 import { colors, fonts, formatScore, shadow, text, tiltFor } from "../theme";
-import { Avatar, Button, Icon, PressableScale, Segmented, StickIn } from "../components/ui";
+import { Avatar, Button, Icon, PressableScale, Segmented, StickIn, useWide } from "../components/ui";
 import { RoundSticker, ScoreSticker } from "../components/Sticker";
 import SpotBottomSheet from "../components/SpotBottomSheet";
 import RestaurantSheet from "../components/RestaurantSheet";
 import PlaceSheet from "../components/PlaceSheet";
+import Wordmark from "../components/Wordmark";
 import AddSpotModal from "../components/AddSpotModal";
 import RestaurantStylesModal from "../components/RestaurantStylesModal";
 
@@ -248,6 +249,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   const [styleFilter, setStyleFilter] = useState<StyleFilter | null>(null);
   const activeStyle = kind === "resto" ? styleFilter : null;
   const insets = useSafeAreaInsets();
+  const wide = useWide();
   const [addOpen, setAddOpen] = useState(false);
   const [pendingLatLng, setPendingLatLng] = useState<{ latitude: number; longitude: number } | null>(null);
   const [toast, setToast] = useState<{ key: number; amount: number; leveledUp: boolean } | null>(null);
@@ -381,9 +383,9 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
         })}
       </MapView>
 
-      <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+      <View style={[styles.top, wide && styles.topWide, { paddingTop: insets.top + (wide ? 16 : 8) }]} pointerEvents="box-none">
         <View style={styles.topRow} pointerEvents="box-none">
-          <Image source={require("../../assets/logo/sticker.png")} style={styles.logo} accessibilityLabel="YouTag" />
+          <Wordmark size={34} />
           {profile ? (
             <PressableScale
               onPress={onOpenProfile}
@@ -403,10 +405,12 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
         <Segmented options={FILTERS} value={filter} onChange={setFilter} floating />
         {kind === "resto" ? (
           <ScrollView
-            horizontal
+            // À la souris, une rangée qui défile ne se devine pas : sur grand écran, les filtres passent à la ligne.
+            horizontal={!wide}
+            scrollEnabled={!wide}
             showsHorizontalScrollIndicator={false}
             style={styles.styleScroll}
-            contentContainerStyle={styles.styleRow}
+            contentContainerStyle={[styles.styleRow, wide && styles.styleRowWide]}
             accessibilityLabel="Filtrer par formule"
           >
             {STYLE_FILTERS.map((f) => {
@@ -510,6 +514,7 @@ const styles = StyleSheet.create({
   // La rangée déborde jusqu'aux bords de l'écran pour défiler sous le pouce ; le padding vertical laisse vivre les ombres.
   styleScroll: { marginHorizontal: -16, marginVertical: -6, flexGrow: 0 },
   styleRow: { paddingHorizontal: 16, paddingVertical: 6, gap: 8 },
+  styleRowWide: { flexDirection: "row", flexWrap: "wrap" },
   styleChip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: colors.surface },
   styleChipActive: { backgroundColor: colors.ink },
   styleLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },
@@ -518,7 +523,8 @@ const styles = StyleSheet.create({
   cluster: { flexDirection: "row", alignItems: "center", gap: 5, height: 44, minWidth: 64, paddingHorizontal: 12, borderRadius: 22, backgroundColor: colors.white, borderWidth: 2, borderColor: colors.ink, justifyContent: "center" },
   clusterText: { fontFamily: fonts.display, fontSize: 22, lineHeight: 24, color: colors.ink, fontVariant: ["tabular-nums"] },
   top: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: 16, gap: 12 },
-  logo: { width: 98, height: 79 },
+  // Écran large : les commandes tiennent dans une colonne à gauche au lieu de s'étirer sur toute la carte.
+  topWide: { right: undefined, width: 452 },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   me: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
   meAvatar: { borderRadius: 22, borderWidth: 2, borderColor: colors.white },

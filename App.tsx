@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { ActivityIndicator, Image, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { SofiaSans_400Regular } from "@expo-google-fonts/sofia-sans/400Regular";
@@ -13,11 +13,12 @@ import { useAuthStore } from "./src/stores/useAuthStore";
 import { colors } from "./src/theme";
 import AuthScreen from "./src/screens/AuthScreen";
 import HomeScreen from "./src/screens/HomeScreen";
+import Wordmark from "./src/components/Wordmark";
 
 function Splash() {
   return (
-    <View style={{ flex: 1, backgroundColor: colors.ground, alignItems: "center", justifyContent: "center", gap: 28 }}>
-      <Image source={require("./assets/logo/sticker.png")} style={{ width: 186, height: 150 }} accessibilityLabel="YouTag" />
+    <View style={{ flex: 1, backgroundColor: colors.ground, alignItems: "center", justifyContent: "center", gap: 44 }}>
+      <Wordmark size={64} />
       <ActivityIndicator color={colors.leaf} />
     </View>
   );

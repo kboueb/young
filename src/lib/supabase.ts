@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
@@ -17,7 +18,8 @@ export const supabase = createClient(
       storage: AsyncStorage,
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: false,
+      // Sur le web, Google ramène sur l'app avec un code dans l'adresse : la session s'ouvre à ce moment-là.
+      detectSessionInUrl: Platform.OS === "web",
       // Connexion externe (Google) : l'app reçoit un code à échanger, pas les jetons dans l'adresse de retour.
       flowType: "pkce",
     },

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { Modal, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { colors } from "../theme";
-import { IconButton, Segmented } from "./ui";
+import { AppModal, IconButton, Segmented } from "./ui";
 import ProfileScreen from "../screens/ProfileScreen";
 import LeaderboardScreen from "../screens/LeaderboardScreen";
 
@@ -20,7 +20,7 @@ export default function ProfileModal({ visible, onClose }: Props) {
   const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("profile");
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <AppModal visible={visible} onClose={onClose}>
       <View style={styles.container}>
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
@@ -30,7 +30,7 @@ export default function ProfileModal({ visible, onClose }: Props) {
         </View>
         {view === "profile" ? <ProfileScreen onClose={onClose} /> : <LeaderboardScreen />}
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 

@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { create } from "zustand";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -91,6 +92,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Tant que Google n'est pas activé côté Supabase, mieux vaut le dire ici que d'ouvrir une page d'erreur.
       const settings = await fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: supabaseKey } }).then((r) => r.json());
       if (!settings?.external?.google) return "La connexion Google n'est pas encore activée.";
+
+      // Dans un navigateur, pas de fenêtre à part : la page part chez Google et revient sur l'app, où la session s'ouvre.
+      if (Platform.OS === "web") {
+        const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin } });
+        return error ? error.message : null;
+      }
 
       const redirectTo = Linking.createURL("auth-callback");
       const { data, error } = await supabase.auth.signInWithOAuth({

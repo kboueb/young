@@ -1,8 +1,5 @@
 import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View,
-  type StyleProp, type TextInputProps, type ViewStyle,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle, Modal, useWindowDimensions } from "react-native";
 import Animated, {
   useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming,
 } from "react-native-reanimated";
@@ -177,6 +174,37 @@ interface SegmentedProps<T extends string> {
  * mesure n'est pas connue ; le premier placement est immédiat.
  * À poser sur un élément absolu et sans enfant : animer sa largeur ne déplace alors rien d'autre et garde ses coins ronds.
  */
+/** Largeur à partir de laquelle l'app quitte la mise en page téléphone : onglets en colonne, fiches en panneau, fenêtres centrées. */
+export const WIDE = 900;
+
+export function useWide(): boolean {
+  return useWindowDimensions().width >= WIDE;
+}
+
+/**
+ * La fenêtre des écrans secondaires (ajout, profil, formules) : feuille plein écran sur téléphone,
+ * fenêtre centrée sur un voile quand l'écran est large.
+ */
+export function AppModal({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+  const { width, height } = useWindowDimensions();
+  if (width < WIDE) {
+    return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>{children}</Modal>;
+  }
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={modalStyles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer" accessibilityRole="button" />
+        <View style={[modalStyles.card, shadow, { height: Math.min(height - 64, 780) }]}>{children}</View>
+      </View>
+    </Modal>
+  );
+}
+
+const modalStyles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: colors.scrim, alignItems: "center", justifyContent: "center", padding: 32 },
+  card: { width: "100%", maxWidth: 520, borderRadius: 28, overflow: "hidden", backgroundColor: colors.ground },
+});
+
 export function useLiquidSlide(x: number | null, size: number) {
   const reduced = useReducedMotion();
   const left = useSharedValue(0);
