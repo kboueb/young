@@ -36,7 +36,7 @@ Usage au téléphone, une main, souvent en déplacement ou à table. Trois geste
 
 - Expo SDK 54, React Native 0.81, New Architecture, react-native-maps, Supabase (mode démo sans configuration).
 - Écrans : authentification, carte (filtres Tous / Top / Récents), fiche spot, ajout en trois étapes, classement, profil (XP, statistiques, badges, mes spots).
-- Niveaux : Curieux, Gourmand, Gourmet Explorer, Critique, Chef, Légende, Dieu de la fourchette.
+- Niveaux : Curieux, Habitué, Explorateur, Connaisseur, Guide, Référence, Légende.
 - Types de cuisine actuels : sénégalais, français, asiatique, africain, fast-food, autre.
 
 ## Brand Commitments

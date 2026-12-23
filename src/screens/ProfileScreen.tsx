@@ -1,9 +1,11 @@
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useAuthStore } from "../stores/useAuthStore";
 import { useSpotsStore } from "../stores/useSpotsStore";
 import { BADGE_INFO, LEVEL_TITLES, type BadgeTone } from "../types";
 import { getLevelFromXP, getLevelTitle, getXPProgress } from "../lib/xp";
+import { earnedBadges } from "../lib/badges";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { KINDS, kindOf, spotTitle } from "../lib/kinds";
 import { colors, fonts, formatScore, text, tiltFor } from "../theme";
 import { Avatar, Button } from "../components/ui";
@@ -15,6 +17,8 @@ const BADGE_TONES: Record<BadgeTone, { fill: string; ink: string }> = {
   tomato: { fill: colors.tomato, ink: colors.white },
   leaf: { fill: colors.leaf, ink: colors.white },
 };
+
+const badges = Object.entries(BADGE_INFO);
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
@@ -28,6 +32,25 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 export default function ProfileScreen({ onClose }: { onClose: () => void }) {
   const { profile, logout } = useAuthStore();
   const { spots } = useSpotsStore();
+  // Place au classement, pour le badge « Top 10 ». Sans XP, personne n'est classé.
+  const [rank, setRank] = useState<number | null>(null);
+  const profileId = profile?.id;
+  const xp = profile?.xp ?? 0;
+
+  useEffect(() => {
+    if (!profileId || xp <= 0) { setRank(null); return; }
+    // Mode démo : le classement ne compte que cinq profils fictifs.
+    if (!isSupabaseConfigured) { setRank(1); return; }
+    let cancelled = false;
+    supabase.from("profiles").select("id", { count: "exact", head: true }).gt("xp", xp)
+      .then(({ count, error }) => { if (!cancelled) setRank(error || count === null ? null : count + 1); });
+    return () => { cancelled = true; };
+  }, [profileId, xp]);
+
+  const earned = useMemo(
+    () => (profileId ? earnedBadges(spots, profileId, rank) : new Set<string>()),
+    [spots, profileId, rank],
+  );
 
   if (!profile) return null;
 
@@ -78,12 +101,22 @@ export default function ProfileScreen({ onClose }: { onClose: () => void }) {
         <Stat label="J'aime reçus" value={likes} />
       </View>
 
-      <Text style={styles.section}>Badges à décrocher</Text>
+      <View style={styles.sectionRow}>
+        <Text style={text.heading}>Badges</Text>
+        <Text style={text.small}>{earned.size} sur {badges.length}</Text>
+      </View>
       <View style={styles.sheet}>
-        {Object.entries(BADGE_INFO).map(([key, info]) => (
-          <View key={key} style={styles.badge} accessible accessibilityLabel={`${info.label} : ${info.desc}`}>
+        {badges.map(([key, info]) => earned.has(key) ? (
+          <View key={key} style={styles.badge} accessible accessibilityLabel={`Badge obtenu, ${info.label} : ${info.desc}`}>
             <RoundSticker icon={info.icon} {...BADGE_TONES[info.tone]} size={60} tilt={tiltFor(key)} />
             <Text style={styles.badgeLabel}>{info.label}</Text>
+            <Text style={styles.badgeDesc}>{info.desc}</Text>
+          </View>
+        ) : (
+          // Pas encore obtenu : l'autocollant et son nom restent cachés, seule la marche à suivre est donnée.
+          <View key={key} style={styles.badge} accessible accessibilityLabel={`Badge à décrocher : ${info.desc}`}>
+            <RoundSticker icon="lock" fill={colors.sunk} ink={colors.inkMuted} edge={colors.line} size={60} flat />
+            <Text style={[styles.badgeLabel, styles.badgeLocked]}>À décrocher</Text>
             <Text style={styles.badgeDesc}>{info.desc}</Text>
           </View>
         ))}
@@ -125,6 +158,8 @@ const styles = StyleSheet.create({
   statRule: { width: 1, backgroundColor: colors.line, marginHorizontal: 14 },
   statValue: { fontFamily: fonts.display, fontSize: 34, lineHeight: 36, color: colors.ink, fontVariant: ["tabular-nums"] },
   section: { ...text.heading, paddingHorizontal: 20, marginTop: 36, marginBottom: 14 },
+  sectionRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 20, marginTop: 36, marginBottom: 14 },
+  badgeLocked: { color: colors.inkMuted },
   // The backing sheet the badge stickers are peeled from.
   sheet: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: 20, backgroundColor: colors.surface, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 4 },
   badge: { width: "50%", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, gap: 4 },

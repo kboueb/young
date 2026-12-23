@@ -76,12 +76,14 @@ interface RoundStickerProps {
   tilt?: number;
   /** Couleur du bord découpé, blanc par défaut. */
   edge?: string;
+  /** Sans ombre : un emplacement vide, pas un autocollant collé. */
+  flat?: boolean;
 }
 
-export function RoundSticker({ icon, fill, ink, size = 60, tilt = 0, edge = colors.white }: RoundStickerProps) {
+export function RoundSticker({ icon, fill, ink, size = 60, tilt = 0, edge = colors.white, flat = false }: RoundStickerProps) {
   const e = Math.max(2, Math.round(size * 0.07));
   return (
-    <View style={[styles.round, shadow, { width: size, height: size, borderRadius: size / 2, padding: e, backgroundColor: edge, transform: [{ rotate: `${tilt}deg` }] }]}>
+    <View style={[styles.round, !flat && shadow, { width: size, height: size, borderRadius: size / 2, padding: e, backgroundColor: edge, transform: [{ rotate: `${tilt}deg` }] }]}>
       <View style={{ flex: 1, alignSelf: "stretch", borderRadius: size / 2, backgroundColor: fill, alignItems: "center", justifyContent: "center" }}>
         <Icon name={icon} size={size * 0.46} color={ink} />
       </View>

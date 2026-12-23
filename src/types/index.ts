@@ -117,15 +117,17 @@ export interface Badge {
 }
 
 export const LEVEL_THRESHOLDS = [0, 200, 500, 1000, 2000, 4000, 8000];
-export const LEVEL_TITLES = ["Curieux","Gourmand","Gourmet Explorer","Critique","Chef","Légende","Dieu de la fourchette"];
+export const LEVEL_TITLES = ["Curieux","Habitué","Explorateur","Connaisseur","Guide","Référence","Légende"];
 
 export type BadgeTone = "banana" | "ink" | "tomato" | "leaf";
 
 export const BADGE_INFO: Record<string, { label: string; icon: IconName; tone: BadgeTone; desc: string }> = {
-  first_spot:  { label: "Premier pas", icon: "star-four-points", tone: "banana", desc: "Ajouter ton premier spot" },
-  pioneer:     { label: "Pionnier",    icon: "flag-variant",     tone: "ink", desc: "Être le premier à noter un restaurant" },
-  carnivore:   { label: "Carnivore",   icon: "food-steak",       tone: "tomato", desc: "Noter 5 plats de viande" },
-  night_owl:   { label: "Noctambule",  icon: "owl",              tone: "ink", desc: "Ajouter un spot après 22 h" },
-  loyal:       { label: "Fidèle",      icon: "diamond-stone",    tone: "leaf",   desc: "Noter 3 plats au même restaurant" },
-  top10:       { label: "Top 10",      icon: "trophy",           tone: "banana", desc: "Entrer dans le top 10" },
+  first_spot:  { label: "Premier pas",   icon: "star-four-points",     tone: "banana", desc: "Publier ta première note" },
+  pioneer:     { label: "Pionnier",      icon: "flag-variant",         tone: "ink",    desc: "Être le premier à noter un lieu" },
+  foodie:      { label: "Fine bouche",   icon: "silverware-fork-knife", tone: "tomato", desc: "Noter 5 restos" },
+  night_owl:   { label: "Noctambule",    icon: "owl",                  tone: "ink",    desc: "Noter 5 clubs ou bars" },
+  adventurer:  { label: "Aventurier",    icon: "compass",              tone: "leaf",   desc: "Noter 5 activités" },
+  all_rounder: { label: "Touche-à-tout", icon: "shape",                tone: "banana", desc: "Noter un resto, un club et une activité" },
+  loyal:       { label: "Fidèle",        icon: "diamond-stone",        tone: "leaf",   desc: "Noter 3 fois le même lieu" },
+  top10:       { label: "Top 10",        icon: "trophy",               tone: "banana", desc: "Entrer dans le top 10 du classement" },
 };

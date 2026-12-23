@@ -58,11 +58,54 @@ export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, tre
           </PressableScale>
         </View>
       ) : null}
-      {spots.map((spot, i) => (
-        <DishRow key={spot.id} spot={spot} first={i === 0} onPress={() => onSelectSpot(spot)} />
-      ))}
+      {isResto ? (
+        <View style={styles.grid}>
+          {spots.map((spot) => (
+            <DishTile key={spot.id} spot={spot} onPress={() => onSelectSpot(spot)} />
+          ))}
+        </View>
+      ) : (
+        spots.map((spot, i) => (
+          <DishRow key={spot.id} spot={spot} first={i === 0} onPress={() => onSelectSpot(spot)} />
+        ))
+      )}
       {fromOsm ? <Text style={styles.attribution}>{OSM_ATTRIBUTION}</Text> : null}
     </Sheet>
+  );
+}
+
+/** Un plat dans la grille d'un resto : la photo d'abord, la note collée dans son coin. */
+function DishTile({ spot, onPress }: { spot: Spot; onPress: () => void }) {
+  const tone = scoreTone(spot.score);
+  const price = spot.price != null && spot.currency ? formatPrice(spot.price, spot.currency) : null;
+  const likes = spot.likes?.[0]?.count || 0;
+  const title = spot.dish_name ?? "";
+
+  return (
+    <View style={styles.cell}>
+      <PressableScale
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${formatScore(spot.score)} sur 10${price ? `, ${price}` : ""}, ${likes} j'aime`}
+      >
+        <View>
+          {spot.photo_url ? (
+            <Image source={{ uri: spot.photo_url }} style={styles.photo} resizeMode="cover" />
+          ) : (
+            <View style={[styles.photo, styles.thumbEmpty, { backgroundColor: tone.tint }]}>
+              <Icon name={placeIcon(spot)} size={44} color={colors.ink} />
+            </View>
+          )}
+          <ScoreSticker score={spot.score} width={54} tilt={tiltFor(spot.id)} style={styles.corner} />
+        </View>
+        <Text style={[text.bodyStrong, styles.tileTitle]} numberOfLines={1}>{title}</Text>
+        <View style={styles.tileMeta}>
+          <Text style={[text.small, styles.tilePrice]} numberOfLines={1}>{price ?? ""}</Text>
+          <Icon name="heart" size={16} color={colors.tomato} />
+          <Text style={[text.small, styles.details]}>{likes}</Text>
+        </View>
+      </PressableScale>
+    </View>
   );
 }
 
@@ -107,6 +150,14 @@ const styles = StyleSheet.create({
   styles: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 8, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: colors.line },
   edit: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
   editLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.leaf },
+  // Deux colonnes : chaque cellule porte sa demi-gouttière, la grille la reprend sur ses bords.
+  grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -6, marginTop: 6 },
+  cell: { width: "50%", paddingHorizontal: 6, paddingBottom: 18 },
+  photo: { width: "100%", aspectRatio: 1, borderRadius: 16 },
+  corner: { position: "absolute", top: 8, right: 8 },
+  tileTitle: { marginTop: 8 },
+  tileMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 1 },
+  tilePrice: { flex: 1, fontVariant: ["tabular-nums"] },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, minHeight: 72 },
   rowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
   thumb: { width: 56, height: 56, borderRadius: 14 },
