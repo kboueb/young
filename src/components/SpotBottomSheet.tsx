@@ -2,12 +2,14 @@ import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { categoryLabels, cuisineIcon, cuisineLabels, styleLabels } from "../types";
 import type { Restaurant, Spot } from "../types";
+import type { Destination } from "../lib/directions";
 import { cuisineOf, KINDS, kindOf, placeIcon as iconOf, spotTitle } from "../lib/kinds";
 import { getLevelTitle } from "../lib/xp";
 import { formatPrice } from "../lib/price";
 import { colors, fonts, scoreTone, scoreWord, text, tiltFor } from "../theme";
 import { Avatar, Icon, IconButton, PressableScale } from "./ui";
 import { ScoreSticker, TrendTag } from "./Sticker";
+import DirectionsLink from "./DirectionsLink";
 import Sheet from "./Sheet";
 
 interface Props {
@@ -17,6 +19,8 @@ interface Props {
   onBack?: () => void;
   /** Ouvre l'écran des formules du resto. */
   onEditStyles: (restaurant: Restaurant) => void;
+  /** Ouvre le choix d'itinéraire vers le lieu. */
+  onDirections: (to: Destination) => void;
   /** Le lieu est « Tendance » en ce moment. */
   trending?: boolean;
 }
@@ -24,7 +28,7 @@ interface Props {
 const PHOTO_H = 176;
 const STICKER_W = 104;
 
-export default function SpotBottomSheet({ spot, onClose, onBack, onEditStyles, trending }: Props) {
+export default function SpotBottomSheet({ spot, onClose, onBack, onEditStyles, onDirections, trending }: Props) {
   const place = spot.restaurants;
   const profile = spot.profiles;
   const likeCount = spot.likes?.[0]?.count || 0;
@@ -89,12 +93,15 @@ export default function SpotBottomSheet({ spot, onClose, onBack, onEditStyles, t
           <Text style={styles.meta}>{categoryLabels[category]}</Text>
         </View>
       ) : null}
-      {isResto && place ? (
-        <PressableScale onPress={() => onEditStyles(place)} accessibilityLabel="Modifier les formules du restaurant" style={styles.edit}>
-          <Icon name="pencil-outline" size={18} color={colors.leaf} />
-          <Text style={styles.editLabel}>{place.styles?.length ? "Modifier les formules" : "Ajouter des formules"}</Text>
-        </PressableScale>
-      ) : null}
+      <View style={styles.links}>
+        <DirectionsLink name={restaurantName} onPress={() => onDirections({ name: restaurantName, address, lat: place?.lat ?? spot.lat, lng: place?.lng ?? spot.lng })} />
+        {isResto && place ? (
+          <PressableScale onPress={() => onEditStyles(place)} accessibilityLabel="Modifier les formules du restaurant" style={styles.edit}>
+            <Icon name="pencil-outline" size={18} color={colors.leaf} />
+            <Text style={styles.editLabel}>{place.styles?.length ? "Modifier les formules" : "Ajouter des formules"}</Text>
+          </PressableScale>
+        ) : null}
+      </View>
 
       {spot.description ? <Text style={styles.desc}>{spot.description}</Text> : null}
 
@@ -125,6 +132,7 @@ const styles = StyleSheet.create({
   meta: { ...text.body, flex: 1 },
   metaStrong: { fontFamily: fonts.bodyBold },
   price: { fontFamily: fonts.bodyBold, fontVariant: ["tabular-nums"] },
+  links: { flexDirection: "row", flexWrap: "wrap", columnGap: 22 },
   edit: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, alignSelf: "flex-start" },
   editLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.leaf },
   desc: { ...text.body, color: colors.inkSoft, marginTop: 10 },

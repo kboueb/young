@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import MapView, { Marker, PROVIDER_DEFAULT, type Region } from "../components/Map";
+import MapView, { Marker, Polyline, PROVIDER_DEFAULT, type Region } from "../components/Map";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { groupByRestaurant, restaurantKeyOf, trendingKeys, useSpotsStore, type RestaurantGroup } from "../stores/useSpotsStore";
@@ -9,10 +9,12 @@ import { RESTO_STYLES, styleIcon, styleLabels, type PlaceKind, type Restaurant, 
 import type { IconName } from "../components/ui";
 import { cuisineOf, iconOfPlace, KINDS, kindOf, placeIcon, typeLabelOfPlace } from "../lib/kinds";
 import { distanceMeters } from "../lib/geo";
+import { formatDistance } from "../lib/osm";
+import { fetchRoute, formatDuration, googleMapsUrl, openExternal, shareDestination, yangoUrl, type Destination, type Route } from "../lib/directions";
 import { currentPosition, storedPosition, type LatLng } from "../lib/location";
 import { placeFromOsm, RADAR_RADII, scanAround } from "../lib/radar";
 import { colors, fonts, formatScore, shadow, text, tiltFor } from "../theme";
-import { Avatar, Button, Icon, PressableScale, Segmented, StickIn, useWide } from "../components/ui";
+import { Avatar, Button, Icon, IconButton, PressableScale, Segmented, StickIn, useWide } from "../components/ui";
 import { RoundSticker, ScoreSticker } from "../components/Sticker";
 import SpotBottomSheet from "../components/SpotBottomSheet";
 import RestaurantSheet from "../components/RestaurantSheet";
@@ -20,6 +22,7 @@ import PlaceSheet from "../components/PlaceSheet";
 import Wordmark from "../components/Wordmark";
 import AddSpotModal from "../components/AddSpotModal";
 import RadarSweep from "../components/RadarSweep";
+import DirectionsSheet, { type DirectionsChoice } from "../components/DirectionsSheet";
 import NearbySheet, { type NearbyItem } from "../components/NearbySheet";
 import RestaurantStylesModal from "../components/RestaurantStylesModal";
 
@@ -292,6 +295,11 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   const [listOpen, setListOpen] = useState(false);
   // Un message bref à la place de la notice (localisation refusée…).
   const [flash, setFlash] = useState<string | null>(null);
+  // Le lieu pour lequel on choisit comment y aller, puis le trajet tracé sur la carte.
+  const [goTo, setGoTo] = useState<Destination | null>(null);
+  const [trip, setTrip] = useState<{ to: Destination; route: Route } | null>(null);
+  const [routing, setRouting] = useState(false);
+  const routeRun = useRef(0);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Chaque balayage a son numéro : une réponse arrivée après un arrêt ou un nouveau balayage est ignorée.
   const radarRun = useRef(0);
@@ -330,6 +338,47 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
     setFlash(message);
     flashTimer.current = setTimeout(() => setFlash(null), 4500);
   };
+
+  /** Le choix fait dans « Y aller » : tracer ici, ou passer la main à Yango, Google Maps ou au partage. */
+  const chooseDirections = async (choice: DirectionsChoice) => {
+    const to = goTo;
+    if (!to) return;
+    if (choice === "google") { setGoTo(null); void openExternal(googleMapsUrl(to)); return; }
+    if (choice === "yango") { setGoTo(null); void openExternal(yangoUrl(to, me)); return; }
+    if (choice === "share") {
+      const result = await shareDestination(to);
+      if (result === "dismissed") return;
+      setGoTo(null);
+      if (result === "copied") say("Adresse copiée. Colle-la où tu veux.");
+      if (result === "failed") say("Le partage n'a pas marché. Réessaie.");
+      return;
+    }
+    closeAll();
+    const run = ++routeRun.current;
+    setTrip(null);
+    setRouting(true);
+    const from = (await currentPosition()) ?? me;
+    if (run !== routeRun.current) return;
+    if (!from) {
+      setRouting(false);
+      say("Position introuvable. Autorise la localisation pour tracer le trajet.");
+      return;
+    }
+    setMe(from);
+    const route = await fetchRoute(from, to);
+    if (run !== routeRun.current) return;
+    setRouting(false);
+    if (!route) { say("Trajet introuvable pour l'instant. Essaie Google Maps."); return; }
+    setTrip({ to, route });
+    // La carte cadre tout le trajet, avec de la marge pour le bandeau du bas et les commandes du haut.
+    const lats = route.coords.map(c => c.latitude), lngs = route.coords.map(c => c.longitude);
+    const south = Math.min(...lats), north = Math.max(...lats), west = Math.min(...lngs), east = Math.max(...lngs);
+    mapRef.current?.animateToRegion({
+      latitude: (south + north) / 2, longitude: (west + east) / 2,
+      latitudeDelta: Math.max((north - south) * 1.9, 0.004), longitudeDelta: Math.max((east - west) * 1.5, 0.004),
+    }, 500);
+  };
+  const stopTrip = () => { routeRun.current++; setRouting(false); setTrip(null); };
 
   const stopRadar = () => { radarRun.current++; setRadar(null); setListOpen(false); };
 
@@ -419,7 +468,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   const selectedPlace = selectedPlaceId ? unrated.find(p => p.id === selectedPlaceId) ?? null : null;
   const activeKey = selectedSpot ? restaurantKeyOf(selectedSpot) : selectedRestaurantKey ?? selectedPlace?.id ?? null;
   const showList = listOpen && !!radarDone && !selectedSpot && !openGroup && !selectedPlace;
-  const sheetOpen = !!selectedSpot || !!openGroup || !!selectedPlace || showList;
+  const sheetOpen = !!goTo || !!selectedSpot || !!openGroup || !!selectedPlace || showList;
   const clusters = useMemo(() => clusterItems([
     ...groups.map((g): MapItem => ({ key: g.key, lat: g.restaurant.lat, lng: g.restaurant.lng, score: g.score, group: g })),
     ...unrated.map((p): MapItem => ({ key: p.id, lat: p.lat, lng: p.lng, score: -1, place: p })),
@@ -439,7 +488,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
     }, 350);
   };
 
-  const closeAll = () => { setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(null); setListOpen(false); };
+  const closeAll = () => { setGoTo(null); setSelectedSpot(null); setSelectedRestaurantKey(null); setSelectedPlaceId(null); setListOpen(false); };
 
   // Depuis la liste du radar : la carte se rend sur le lieu et ouvre sa fiche.
   const openNearby = (item: NearbyItem) => {
@@ -467,7 +516,7 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
   const scanning = radar?.phase === "scanning";
   // Sous 390 points de large, deux boutons à libellé ne tiennent pas côte à côte : le radar garde son icône seule.
   const compact = mapSize.width > 0 && mapSize.width < 390;
-  const notice = flash ? flash : scanning ? (radar.center ? "Recherche des lieux autour de toi…" : "Localisation…") : loading && inKind.length === 0
+  const notice = flash ? flash : routing ? "Calcul du trajet…" : scanning ? (radar.center ? "Recherche des lieux autour de toi…" : "Localisation…") : loading && inKind.length === 0
     ? info.map.loading
     : filtered.length === 0 && !showUnrated
       // Rien de noté, mais des lieux attendent leur première note : on dit comment les faire apparaître.
@@ -524,6 +573,14 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
             />
           );
         })}
+        {trip ? <Polyline coordinates={trip.route.coords} strokeColor={colors.leaf} strokeWidth={5} lineCap="round" lineJoin="round" /> : null}
+        {trip ? (
+          <Marker coordinate={{ latitude: trip.to.lat, longitude: trip.to.lng }} anchor={{ x: 0.5, y: 0.5 }} zIndex={3} accessibilityLabel={`Arrivée : ${trip.to.name}`}>
+            <View style={styles.arrival}>
+              <Icon name="flag-variant" size={16} color={colors.white} />
+            </View>
+          </Marker>
+        ) : null}
         {/* La carte du web ne sait pas montrer la position : on la pose nous-mêmes. */}
         {Platform.OS === "web" && me ? (
           <Marker coordinate={{ latitude: me.lat, longitude: me.lng }} anchor={{ x: 0.5, y: 0.5 }} zIndex={2} accessibilityLabel="Ta position">
@@ -568,6 +625,16 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
             contentContainerStyle={[styles.styleRow, wide && styles.styleRowWide]}
             accessibilityLabel="Filtrer par formule"
           >
+            {/* « Tout » enlève le filtre de formule : il est actif tant qu'aucune formule n'est choisie. */}
+            <PressableScale
+              onPress={() => setStyleFilter(null)}
+              accessibilityLabel={activeStyle ? "Tout : enlever le filtre de formule" : "Tout, toutes les formules affichées"}
+              selected={!activeStyle}
+              style={[styles.styleChip, shadow, !activeStyle && styles.styleChipActive]}
+            >
+              <Icon name="silverware-fork-knife" size={18} color={!activeStyle ? colors.white : colors.ink} />
+              <Text style={[styles.styleLabel, !activeStyle && { color: colors.white }]}>Tout</Text>
+            </PressableScale>
             {STYLE_FILTERS.map((f) => {
               const active = activeStyle === f.key;
               return (
@@ -592,7 +659,23 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
         ) : null}
       </View>
 
-      {!sheetOpen && (
+      {!sheetOpen && trip ? (
+        <View style={styles.cta} pointerEvents="box-none">
+          <View style={[styles.trip, shadow]} accessible accessibilityLabel={`Trajet vers ${trip.to.name} : ${formatDuration(trip.route.duration)} en voiture, ${formatDistance(trip.route.distance)}`}>
+            <View style={styles.tripIcon}>
+              <Icon name="car" size={20} color={colors.white} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.tripTime}>{formatDuration(trip.route.duration)} · {formatDistance(trip.route.distance)}</Text>
+              <Text style={text.small} numberOfLines={1}>vers {trip.to.name}</Text>
+            </View>
+            <IconButton name="navigation-variant" label="Lancer le guidage dans Google Maps" onPress={() => { void openExternal(googleMapsUrl(trip.to)); }} />
+            <IconButton name="close" label="Effacer le trajet" onPress={stopTrip} />
+          </View>
+        </View>
+      ) : null}
+
+      {!sheetOpen && !trip && (
         <View style={styles.cta} pointerEvents="box-none">
           {compact ? (
             <PressableScale
@@ -623,21 +706,25 @@ export default function MapScreen({ kind, onOpenProfile }: Props) {
         </View>
       )}
 
-      {selectedSpot ? (
+      {goTo ? (
+        <DirectionsSheet to={goTo} onChoose={chooseDirections} onClose={() => setGoTo(null)} />
+      ) : selectedSpot ? (
         <SpotBottomSheet
           key={selectedSpot.id}
           spot={selectedSpot}
           onClose={closeAll}
           onBack={openGroup ? () => setSelectedSpot(null) : undefined}
           onEditStyles={editStyles}
+          onDirections={setGoTo}
           trending={trending.has(restaurantKeyOf(selectedSpot))}
         />
       ) : openGroup ? (
-        <RestaurantSheet group={openGroup} onSelectSpot={setSelectedSpot} onEditStyles={editStyles} trending={trending.has(openGroup.key)} onClose={closeAll} />
+        <RestaurantSheet group={openGroup} onSelectSpot={setSelectedSpot} onEditStyles={editStyles} onDirections={setGoTo} trending={trending.has(openGroup.key)} onClose={closeAll} />
       ) : selectedPlace ? (
         <PlaceSheet
           key={selectedPlace.id}
           place={selectedPlace}
+          onDirections={setGoTo}
           onRate={(place) => { setSelectedPlaceId(null); setRatePlace(place); setPendingLatLng(null); setAddOpen(true); }}
           onClose={closeAll}
         />
@@ -718,6 +805,10 @@ const styles = StyleSheet.create({
   notice: { alignSelf: "center", backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
   noticeText: { ...text.small, color: colors.ink },
   cta: { position: "absolute", left: 0, right: 0, bottom: 20, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 10, paddingHorizontal: 16 },
+  trip: { flex: 1, maxWidth: 460, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.surface, borderRadius: 24, paddingVertical: 10, paddingLeft: 12, paddingRight: 8 },
+  tripIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.leaf, alignItems: "center", justifyContent: "center" },
+  tripTime: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ["tabular-nums"] },
+  arrival: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.ink, borderWidth: 2, borderColor: colors.white, alignItems: "center", justifyContent: "center" },
   radar: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   radarRound: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.ink, alignItems: "center", justifyContent: "center" },
   radarOn: { backgroundColor: colors.ink },

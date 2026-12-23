@@ -2,6 +2,7 @@ import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { styleLabels } from "../types";
 import type { Restaurant, Spot } from "../types";
+import type { Destination } from "../lib/directions";
 import { KINDS, kindOf, placeIcon } from "../lib/kinds";
 import type { RestaurantGroup } from "../stores/useSpotsStore";
 import { formatPrice } from "../lib/price";
@@ -9,6 +10,7 @@ import { OSM_ATTRIBUTION } from "../lib/osm";
 import { colors, fonts, formatScore, scoreTone, text, tiltFor } from "../theme";
 import { Icon, IconButton, PressableScale } from "./ui";
 import { ScoreSticker, TrendTag } from "./Sticker";
+import DirectionsLink from "./DirectionsLink";
 import Sheet from "./Sheet";
 
 interface Props {
@@ -16,12 +18,14 @@ interface Props {
   onSelectSpot: (spot: Spot) => void;
   /** Ouvre l'écran des formules du resto. */
   onEditStyles: (restaurant: Restaurant) => void;
+  /** Ouvre le choix d'itinéraire vers le lieu. */
+  onDirections: (to: Destination) => void;
   /** Le lieu est « Tendance » en ce moment. */
   trending?: boolean;
   onClose: () => void;
 }
 
-export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, trending, onClose }: Props) {
+export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, onDirections, trending, onClose }: Props) {
   const { restaurant, spots } = group;
   const fromOsm = spots[0]?.restaurants?.osm_id != null;
   const count = spots.length;
@@ -47,6 +51,7 @@ export default function RestaurantSheet({ group, onSelectSpot, onEditStyles, tre
         </View>
       )}
     >
+      <DirectionsLink name={restaurant.name} onPress={() => onDirections({ name: restaurant.name, address: restaurant.address, lat: restaurant.lat, lng: restaurant.lng })} />
       {isResto && place ? (
         <View style={styles.styles}>
           <Text style={[text.small, { flex: 1 }]}>

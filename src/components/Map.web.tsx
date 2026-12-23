@@ -191,3 +191,45 @@ export function Marker({ coordinate, zIndex, onPress, accessibilityLabel, childr
 
   return createPortal(children, element);
 }
+
+interface PolylineProps {
+  coordinates: LatLng[];
+  strokeColor?: string;
+  strokeWidth?: number;
+  [nativeOnly: string]: any;
+}
+
+let lineSeq = 0;
+
+/** Un tracé sur la carte, bordé de blanc pour rester lisible au-dessus des rues. */
+export function Polyline({ coordinates, strokeColor = "#128247", strokeWidth = 5 }: PolylineProps) {
+  const map = useContext(MapContext);
+  const [id] = useState(() => `line-${++lineSeq}`);
+
+  useEffect(() => {
+    if (!map) return;
+    const edge = `${id}-edge`;
+    const add = () => {
+      if (map.getSource(id)) return;
+      map.addSource(id, {
+        type: "geojson",
+        data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coordinates.map((c) => [c.longitude, c.latitude]) } },
+      });
+      const layout = { "line-cap": "round", "line-join": "round" } as const;
+      map.addLayer({ id: edge, type: "line", source: id, layout, paint: { "line-color": "#FFFFFF", "line-width": strokeWidth + 4 } });
+      map.addLayer({ id, type: "line", source: id, layout, paint: { "line-color": strokeColor, "line-width": strokeWidth } });
+    };
+    // Le style peut encore être en chargement : on attend alors que la carte soit au repos.
+    if (map.isStyleLoaded()) add(); else map.once("idle", add);
+    return () => {
+      map.off("idle", add);
+      try {
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getLayer(edge)) map.removeLayer(edge);
+        if (map.getSource(id)) map.removeSource(id);
+      } catch { /* la carte a déjà été retirée */ }
+    };
+  }, [map, id, coordinates, strokeColor, strokeWidth]);
+
+  return null;
+}
