@@ -2,10 +2,11 @@ import React, { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RESTO_STYLES, styleIcon, styleLabels, type Restaurant, type RestoStyle } from "../types";
+import { RESTO_STYLES, styleIcon, styleLabels, type CuisineType, type Restaurant, type RestoStyle } from "../types";
 import { useSpotsStore } from "../stores/useSpotsStore";
 import { colors, fonts, text } from "../theme";
 import { AppModal, Button, Icon, IconButton, PressableScale } from "./ui";
+import CuisinePicker from "./CuisinePicker";
 
 interface Props {
   /** Le resto dont on modifie les formules, ou null quand l'écran est fermé. */
@@ -13,19 +14,20 @@ interface Props {
   onClose: () => void;
 }
 
-/** Modifier les formules (seafood, brunch…) d'un resto déjà enregistré. Ouvert à tous : la carte est collaborative. */
+/** Modifier la cuisine et les formules (seafood, brunch…) d'un resto déjà enregistré. Ouvert à tous : la carte est collaborative. */
 export default function RestaurantStylesModal({ restaurant, onClose }: Props) {
   const insets = useSafeAreaInsets();
-  const updateRestaurantStyles = useSpotsStore((s) => s.updateRestaurantStyles);
+  const updateRestaurantDetails = useSpotsStore((s) => s.updateRestaurantDetails);
+  const [cuisine, setCuisine] = useState<CuisineType | null>(null);
   const [selected, setSelected] = useState<RestoStyle[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (restaurant) setSelected(restaurant.styles ?? []);
+    if (restaurant) { setSelected(restaurant.styles ?? []); setCuisine(restaurant.cuisine_type ?? null); }
   }, [restaurant?.id]);
 
   const initial = restaurant?.styles ?? [];
-  const changed = selected.length !== initial.length || selected.some((st) => !initial.includes(st));
+  const changed = selected.length !== initial.length || selected.some((st) => !initial.includes(st)) || cuisine !== (restaurant?.cuisine_type ?? null);
 
   const toggle = (style: RestoStyle) => {
     Haptics.selectionAsync();
@@ -37,11 +39,11 @@ export default function RestaurantStylesModal({ restaurant, onClose }: Props) {
     setSaving(true);
     try {
       // Dans l'ordre de la liste, pour que deux personnes qui cochent les mêmes formules enregistrent la même valeur.
-      await updateRestaurantStyles(restaurant.id, RESTO_STYLES.filter((st) => selected.includes(st)));
+      await updateRestaurantDetails(restaurant.id, { cuisine, styles: RESTO_STYLES.filter((st) => selected.includes(st)) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onClose();
     } catch {
-      Alert.alert("Modification impossible", "Les formules n'ont pas été enregistrées. Vérifie ta connexion et réessaie.");
+      Alert.alert("Modification impossible", "Rien n'a été enregistré. Vérifie ta connexion et réessaie.");
     } finally {
       setSaving(false);
     }
@@ -53,12 +55,15 @@ export default function RestaurantStylesModal({ restaurant, onClose }: Props) {
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={text.small} numberOfLines={1}>{restaurant?.name}</Text>
-            <Text style={text.title} accessibilityRole="header">Formules</Text>
+            <Text style={text.title} accessibilityRole="header">Cuisine et formules</Text>
           </View>
           <IconButton name="close" label="Fermer sans enregistrer" onPress={onClose} />
         </View>
 
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+          <Text style={styles.section}>Cuisine</Text>
+          <CuisinePicker value={cuisine} onChange={setCuisine} />
+          <Text style={[styles.section, { marginTop: 12 }]}>Formules</Text>
           <Text style={[text.body, { color: colors.inkSoft }]}>
             Coche tout ce que ce resto propose. Ces formules servent aux filtres de la carte, pour tout le monde.
           </Text>
@@ -100,6 +105,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.ground },
   header: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 20, paddingTop: 24 },
   body: { padding: 20, gap: 12 },
+  section: { ...text.small, fontFamily: fonts.bodyBold, color: colors.ink },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingVertical: 10 },
   rowRule: { borderTopWidth: 1, borderTopColor: colors.line },
   rowIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.sunk, alignItems: "center", justifyContent: "center" },

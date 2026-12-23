@@ -11,7 +11,9 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string> 
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1`, { headers: { "Accept-Language": "fr" } });
     const data = await res.json();
-    return data.display_name?.split(",").slice(0, 3).join(",") || "Position inconnue";
+    // Deux repères suffisent (« Amitié 2, Fann-Point E-Amitié »), sans le préfixe des découpages administratifs.
+    const parts: string[] = (data.display_name ?? "").split(",").map((p: string) => bareArea(p)).filter(Boolean);
+    return parts.slice(0, 2).join(", ") || "Position inconnue";
   } catch { return "Position inconnue"; }
 }
 

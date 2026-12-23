@@ -7,6 +7,7 @@ import { getLevelFromXP, getLevelTitle, getXPProgress } from "../lib/xp";
 import { earnedBadges } from "../lib/badges";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { KINDS, kindOf, spotTitle } from "../lib/kinds";
+import { installContext, openInstallGuide } from "../lib/install";
 import { colors, fonts, formatScore, text, tiltFor } from "../theme";
 import { Avatar, Button } from "../components/ui";
 import { RoundSticker, ScoreSticker } from "../components/Sticker";
@@ -30,6 +31,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 export default function ProfileScreen({ onClose }: { onClose: () => void }) {
+  const [canInstall] = useState(() => installContext() !== null);
   const { profile, logout } = useAuthStore();
   const { spots } = useSpotsStore();
   // Place au classement, pour le badge « Top 10 ». Sans XP, personne n'est classé.
@@ -140,7 +142,11 @@ export default function ProfileScreen({ onClose }: { onClose: () => void }) {
         ))
       )}
 
-      <Button label="Se déconnecter" icon="logout" variant="danger" onPress={logout} style={styles.logout} />
+      {/* Seulement dans un navigateur qui sait installer, et pas dans l'app déjà installée. Le profil se referme : le tuto s'ouvre par-dessus la carte. */}
+      {canInstall ? (
+        <Button label="Installer l'app" icon="cellphone-arrow-down" variant="secondary" onPress={() => { onClose(); openInstallGuide(); }} style={styles.install} />
+      ) : null}
+      <Button label="Se déconnecter" icon="logout" variant="danger" onPress={logout} style={canInstall ? styles.logoutAfter : styles.logout} />
     </ScrollView>
   );
 }
@@ -169,4 +175,6 @@ const styles = StyleSheet.create({
   spotRow: { flexDirection: "row", alignItems: "center", gap: 14, marginHorizontal: 20, paddingVertical: 12 },
   spotRowRule: { borderTopWidth: 1, borderTopColor: colors.line },
   logout: { marginHorizontal: 20, marginTop: 40 },
+  install: { marginHorizontal: 20, marginTop: 40 },
+  logoutAfter: { marginHorizontal: 20, marginTop: 12 },
 });

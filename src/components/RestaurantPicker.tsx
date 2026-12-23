@@ -202,7 +202,7 @@ function ResultRow({ kind, row, first, selected, onPress }: { kind: PlaceKind; r
 
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
-  origin: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, alignSelf: "flex-start", paddingRight: 8 },
+  origin: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, alignSelf: "flex-start", maxWidth: "100%", paddingRight: 8 },
   originText: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.leaf, flexShrink: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 14 },
   rowDivider: { borderTopWidth: 1, borderTopColor: colors.line, borderTopLeftRadius: 0, borderTopRightRadius: 0 },

@@ -1,15 +1,36 @@
 import type { IconName } from "../components/ui";
 
-export type CuisineType = "senegalese" | "french" | "asian" | "african" | "fast-food" | "other";
+export type CuisineType =
+  | "senegalese" | "ivorian" | "west_african" | "central_african" | "maghreb" | "ethiopian" | "african"
+  | "lebanese" | "french" | "italian" | "mediterranean"
+  | "chinese" | "japanese" | "korean" | "thai_viet" | "indian" | "asian"
+  | "american" | "latin" | "grill" | "fast-food" | "other";
+
+/** Toutes les cuisines, dans l'ordre où on les propose : par région, les choix « autre » en fin de région. */
+export const CUISINES: CuisineType[] = [
+  "senegalese", "ivorian", "west_african", "central_african", "maghreb", "ethiopian", "african",
+  "lebanese", "french", "italian", "mediterranean",
+  "chinese", "japanese", "korean", "thai_viet", "indian", "asian",
+  "american", "latin", "grill", "fast-food", "other",
+];
+
+/** Celles qu'on montre d'emblée ; les autres sont derrière « Plus de cuisines ». */
+export const COMMON_CUISINES: CuisineType[] = ["senegalese", "fast-food", "grill", "lebanese", "french", "italian"];
 
 export const cuisineIcon: Record<CuisineType, IconName> = {
-  senegalese: "rice", french: "baguette", asian: "noodles",
-  african: "pot-steam-outline", "fast-food": "hamburger", other: "silverware-fork-knife",
+  senegalese: "rice", ivorian: "pot-steam", west_african: "pot-steam-outline", central_african: "pot-mix",
+  maghreb: "pot", ethiopian: "bowl", african: "pot-steam-outline",
+  lebanese: "bowl-mix", french: "baguette", italian: "pizza", mediterranean: "fruit-grapes",
+  chinese: "food-takeout-box", japanese: "fish", korean: "bowl-mix-outline", thai_viet: "noodles", indian: "chili-hot", asian: "noodles",
+  american: "food-steak", latin: "taco", grill: "grill", "fast-food": "hamburger", other: "silverware-fork-knife",
 };
 
 export const cuisineLabels: Record<CuisineType, string> = {
-  senegalese: "Sénégalais", french: "Français", asian: "Asiatique",
-  african: "Africain", "fast-food": "Fast-food", other: "Autre",
+  senegalese: "Sénégalais", ivorian: "Ivoirien", west_african: "Afrique de l'Ouest", central_african: "Afrique centrale",
+  maghreb: "Maghreb", ethiopian: "Éthiopien", african: "Africain (autre)",
+  lebanese: "Libanais", french: "Français", italian: "Italien & pizza", mediterranean: "Méditerranéen",
+  chinese: "Chinois", japanese: "Japonais & sushi", korean: "Coréen", thai_viet: "Thaï & vietnamien", indian: "Indien", asian: "Asiatique (autre)",
+  american: "Américain", latin: "Mexicain & latino", grill: "Grillades & dibiterie", "fast-food": "Fast-food", other: "Autre",
 };
 
 /** Ce qu'on vient chercher dans un resto, en plus de sa cuisine. Un resto peut en cumuler plusieurs. */

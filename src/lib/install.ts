@@ -52,6 +52,20 @@ export async function promptInstall(): Promise<boolean> {
   }
 }
 
+const OPEN_EVENT = "youtag-install-guide";
+
+/** Rouvre le tuto à la demande (depuis le profil), même s'il a déjà été fermé. */
+export function openInstallGuide(): void {
+  if (Platform.OS === "web") window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
+/** Écoute cette demande. Rend de quoi arrêter l'écoute. */
+export function onInstallGuideRequest(listener: () => void): () => void {
+  if (Platform.OS !== "web") return () => {};
+  window.addEventListener(OPEN_EVENT, listener);
+  return () => window.removeEventListener(OPEN_EVENT, listener);
+}
+
 export async function guideSeen(): Promise<boolean> {
   try { return (await AsyncStorage.getItem(SEEN_KEY)) === "1"; } catch { return false; }
 }

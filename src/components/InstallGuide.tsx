@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { canPrompt, guideSeen, installContext, markGuideSeen, promptInstall, type InstallContext } from "../lib/install";
+import { canPrompt, guideSeen, installContext, markGuideSeen, onInstallGuideRequest, promptInstall, type InstallContext } from "../lib/install";
 import { colors, EASE_OUT, EASE_SHEET, fonts, shadow, text } from "../theme";
 import { Button, Icon, IconButton, useWide, type IconName } from "./ui";
 
@@ -49,10 +49,12 @@ export default function InstallGuide() {
     // L'invitation du navigateur peut arriver après l'ouverture ; une installation réussie referme le tuto.
     const onReady = () => { setPromptReady(true); guideSeen().then((seen) => { if (alive && !seen) setContext((c) => c ?? installContext()); }); };
     const onInstalled = () => { markGuideSeen(); setContext(null); };
+    const stopListening = onInstallGuideRequest(() => { setPromptReady(canPrompt()); setContext(installContext()); });
     window.addEventListener("youtag-installable", onReady);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
       alive = false;
+      stopListening();
       window.removeEventListener("youtag-installable", onReady);
       window.removeEventListener("appinstalled", onInstalled);
     };

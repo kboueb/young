@@ -96,9 +96,9 @@ export default function SpotBottomSheet({ spot, onClose, onBack, onEditStyles, o
       <View style={styles.links}>
         <DirectionsLink name={restaurantName} onPress={() => onDirections({ name: restaurantName, address, lat: place?.lat ?? spot.lat, lng: place?.lng ?? spot.lng })} />
         {isResto && place ? (
-          <PressableScale onPress={() => onEditStyles(place)} accessibilityLabel="Modifier les formules du restaurant" style={styles.edit}>
+          <PressableScale onPress={() => onEditStyles(place)} accessibilityLabel="Modifier la cuisine et les formules du restaurant" style={styles.edit}>
             <Icon name="pencil-outline" size={18} color={colors.leaf} />
-            <Text style={styles.editLabel}>{place.styles?.length ? "Modifier les formules" : "Ajouter des formules"}</Text>
+            <Text style={styles.editLabel}>Cuisine et formules</Text>
           </PressableScale>
         ) : null}
       </View>

@@ -18,8 +18,8 @@ import { colors, fonts, scoreWord, text } from "../theme";
 import { AppModal, Button, Field, Icon, IconButton, PressableScale } from "./ui";
 import { ScoreSticker } from "./Sticker";
 import RestaurantPicker from "./RestaurantPicker";
+import CuisinePicker from "./CuisinePicker";
 
-const CUISINES: CuisineType[] = ["senegalese", "french", "asian", "african", "fast-food", "other"];
 
 function choiceName(c: RestaurantChoice | null): string {
   if (!c) return "";
@@ -361,24 +361,7 @@ export default function AddSpotModal({ kind, visible, onClose, initialCoord, ini
                   <Text style={[text.small, { color: colors.ink }]}>Cuisine du restaurant<Text style={styles.star}> *</Text></Text>
                   <Text style={styles.hint}>obligatoire</Text>
                 </View>
-                <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Cuisine du restaurant, obligatoire">
-                  {CUISINES.map(c => {
-                    const active = cuisine === c;
-                    return (
-                      <PressableScale
-                        key={c}
-                        onPress={() => setCuisine(c)}
-                        accessibilityRole="radio"
-                        accessibilityLabel={cuisineLabels[c]}
-                        selected={active}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Icon name={cuisineIcon[c]} size={18} color={active ? colors.white : colors.ink} />
-                        <Text style={[styles.chipLabel, active && { color: colors.white }]}>{cuisineLabels[c]}</Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
+                <CuisinePicker value={cuisine} onChange={setCuisine} />
               </View> : null}
               {!isResto && isNewPlace ? <View style={{ gap: 8 }}>
                 <Text style={[text.small, { color: colors.ink }]}>{info.categoryLabel} <Text style={{ color: colors.inkMuted }}>· optionnel</Text></Text>

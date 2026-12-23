@@ -182,6 +182,8 @@ interface SpotsState {
   /** Retrouve ou crée le lieu choisi dans l'univers donné, et renvoie la ligne enregistrée. */
   /** Remplace les formules d'un resto déjà enregistré, en base puis sur les notes chargées. Lève une erreur si l'enregistrement échoue. */
   updateRestaurantStyles: (restaurantId: string, styles: RestoStyle[]) => Promise<void>;
+  /** Corrige la cuisine et les formules d'un resto, de la même façon. */
+  updateRestaurantDetails: (restaurantId: string, details: { cuisine: CuisineType | null; styles: RestoStyle[] }) => Promise<void>;
   /** `details` n'est enregistré qu'à la création du lieu : un lieu déjà connu garde les siens. */
   ensureRestaurant: (choice: RestaurantChoice, userId: string, placeKind: PlaceKind, details: PlaceDetails) => Promise<Restaurant>;
 }
@@ -224,6 +226,20 @@ export const useSpotsStore = create<SpotsState>((set) => ({
     set((state) => ({
       spots: state.spots.map((s) => s.restaurants?.id === restaurantId ? { ...s, restaurants: { ...s.restaurants, styles } } : s),
       places: state.places.map((p) => p.id === restaurantId ? { ...p, styles } : p),
+    }));
+  },
+
+  updateRestaurantDetails: async (restaurantId, { cuisine, styles }) => {
+    // La cuisine n'est envoyée que si elle est connue : on ne l'efface jamais.
+    const changes = cuisine ? { styles, cuisine_type: cuisine } : { styles };
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.from("restaurants").update(changes).eq("id", restaurantId).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Aucun restaurant modifié");
+    }
+    set((state) => ({
+      spots: state.spots.map((s) => s.restaurants?.id === restaurantId ? { ...s, restaurants: { ...s.restaurants, ...changes } } : s),
+      places: state.places.map((p) => p.id === restaurantId ? { ...p, ...changes } : p),
     }));
   },
 
