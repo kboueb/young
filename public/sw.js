@@ -1,6 +1,6 @@
 // Service worker de YouTag : l'app s'ouvre même sans réseau, avec la dernière version vue.
 // Les données (Supabase) et les tuiles de la carte ne sont jamais servies depuis ce cache.
-const CACHE = "youtag-v1";
+const CACHE = "youtag-v2";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
