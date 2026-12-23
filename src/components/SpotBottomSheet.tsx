@@ -1,123 +1,135 @@
-import React from "react";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Image, Dimensions } from "react-native";
-import { COLORS, cuisineEmoji, cuisineLabels } from "../types";
-import { getLevelTitle } from "../lib/xp";
+import React, { useCallback, useEffect } from "react";
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Animated, {
+  Extrapolation, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming,
+} from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
+import { cuisineIcon, cuisineLabels } from "../types";
 import type { Spot } from "../types";
-
-const { height: SCREEN_H } = Dimensions.get("window");
+import { getLevelTitle } from "../lib/xp";
+import { colors, EASE_OUT, EASE_SHEET, fonts, scoreTone, scoreWord, text, tiltFor } from "../theme";
+import { Avatar, Icon, IconButton } from "./ui";
+import { ScoreSticker } from "./Sticker";
 
 interface Props {
   spot: Spot;
   onClose: () => void;
 }
 
-const Star = ({ filled, half }: { filled: boolean; half?: boolean }) => (
-  <Text style={{ fontSize: 14, opacity: half ? 0.5 : filled ? 1 : 0.2 }}>★</Text>
-);
+const PHOTO_H = 176;
+const STICKER_W = 104;
 
 export default function SpotBottomSheet({ spot, onClose }: Props) {
+  const { height } = useWindowDimensions();
+  const reduced = useReducedMotion();
+  const y = useSharedValue(reduced ? 0 : height);
   const profile = spot.profiles;
   const likeCount = spot.likes?.[0]?.count || 0;
-  const scoreColor = spot.score >= 8 ? COLORS.success : spot.score >= 6 ? COLORS.primary : COLORS.danger;
+  const tone = scoreTone(spot.score);
 
-  const renderStars = (score: number) => {
-    const stars = [];
-    for (let i = 0; i < 5; i++) {
-      const val = score / 2;
-      stars.push(<Star key={i} filled={i < Math.floor(val)} half={i === Math.floor(val) && val % 1 >= 0.5} />);
-    }
-    return <View style={{ flexDirection: "row", gap: 2 }}>{stars}</View>;
-  };
+  useEffect(() => {
+    y.set(withTiming(0, { duration: 320, easing: EASE_SHEET }));
+  }, []);
+
+  const close = useCallback(() => {
+    if (reduced) { onClose(); return; }
+    y.set(withTiming(height, { duration: 220, easing: EASE_OUT }, (finished) => {
+      if (finished) scheduleOnRN(onClose);
+    }));
+  }, [height, onClose, reduced]);
+
+  // Dragging lives on the handle and photo, so the text below stays scrollable.
+  const pan = Gesture.Pan()
+    .onUpdate((e) => {
+      y.set(e.translationY < 0 ? e.translationY * 0.15 : e.translationY);
+    })
+    .onEnd((e) => {
+      if (e.translationY > 120 || e.velocityY > 800) {
+        y.set(withTiming(height, { duration: 200, easing: EASE_OUT }, (finished) => {
+          if (finished) scheduleOnRN(onClose);
+        }));
+      } else {
+        y.set(withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY }));
+      }
+    });
+
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(y.get(), [0, height * 0.5], [1, 0], Extrapolation.CLAMP),
+  }));
 
   return (
     <View style={styles.overlay}>
-      <TouchableOpacity style={styles.backdrop} onPress={onClose} activeOpacity={1} />
-      <View style={styles.sheet}>
-        {/* Handle */}
-        <View style={styles.handle} />
+      <Animated.View style={[styles.backdrop, backdropStyle]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer la fiche" accessibilityRole="button" />
+      </Animated.View>
 
-        {/* Photo or placeholder */}
-        {spot.photo_url ? (
-          <Image source={{ uri: spot.photo_url }} style={styles.photo} resizeMode="cover" />
-        ) : (
-          <View style={[styles.photo, styles.photoPlaceholder]}>
-            <Text style={{ fontSize: 48 }}>{cuisineEmoji[spot.cuisine_type]}</Text>
+      <Animated.View style={[styles.sheet, { maxHeight: height * 0.75 }, sheetStyle]} accessibilityViewIsModal>
+        <GestureDetector gesture={pan}>
+          <View>
+            <View style={styles.handle} />
+            {spot.photo_url ? (
+              <Image source={{ uri: spot.photo_url }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo : ${spot.dish_name}`} />
+            ) : (
+              <View style={[styles.photo, styles.photoEmpty, { backgroundColor: tone.tint }]}>
+                <Icon name={cuisineIcon[spot.cuisine_type]} size={84} color={colors.ink} />
+              </View>
+            )}
+            <IconButton name="close" label="Fermer" onPress={close} style={styles.close} />
+            <ScoreSticker score={spot.score} width={STICKER_W} tilt={tiltFor(spot.id)} style={styles.sticker} />
           </View>
-        )}
+        </GestureDetector>
 
-        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
-          {/* Title */}
-          <View style={styles.titleRow}>
+        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} bounces={false}>
+          <Text style={styles.dish}>{spot.dish_name}</Text>
+          <Text style={styles.verdict}>{scoreWord(spot.score)}</Text>
+
+          <View style={styles.metaRow}>
+            <Icon name="map-marker-outline" size={18} color={colors.inkSoft} />
+            <Text style={styles.meta} numberOfLines={2}>{spot.restaurant_name}</Text>
+          </View>
+          <View style={styles.metaRow}>
+            <Icon name={cuisineIcon[spot.cuisine_type]} size={18} color={colors.inkSoft} />
+            <Text style={styles.meta}>{cuisineLabels[spot.cuisine_type]}</Text>
+          </View>
+
+          {spot.description ? <Text style={styles.desc}>{spot.description}</Text> : null}
+
+          <View style={styles.footer}>
+            <Avatar name={profile?.username || "?"} size={40} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.restaurantName} numberOfLines={1}>{spot.restaurant_name}</Text>
-              <Text style={styles.dishName}>{cuisineEmoji[spot.cuisine_type]} {spot.dish_name} · <Text style={styles.cuisineLabel}>{cuisineLabels[spot.cuisine_type]}</Text></Text>
+              <Text style={text.bodyStrong} numberOfLines={1}>{profile?.username || "Anonyme"}</Text>
+              {profile ? <Text style={text.small}>{getLevelTitle(profile.level)}</Text> : null}
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Score */}
-          <View style={styles.scoreRow}>
-            <View style={[styles.scoreBadge, { borderColor: scoreColor }]}>
-              <Text style={[styles.scoreNum, { color: scoreColor }]}>{spot.score.toFixed(1)}</Text>
-              <Text style={styles.scoreDenom}>/10</Text>
-            </View>
-            <View style={{ gap: 4 }}>
-              {renderStars(spot.score)}
-              {spot.description ? (
-                <Text style={styles.desc} numberOfLines={3}>{spot.description}</Text>
-              ) : null}
-            </View>
-          </View>
-
-          {/* Author + Like */}
-          <View style={styles.footerRow}>
-            <View style={styles.authorRow}>
-              <View style={styles.authorAvatar}>
-                <Text style={styles.authorAvatarText}>{profile?.username?.[0]?.toUpperCase() || "?"}</Text>
-              </View>
-              <View>
-                <Text style={styles.authorName}>{profile?.username || "Anonyme"}</Text>
-                <Text style={styles.authorLevel}>{profile ? getLevelTitle(profile.level) : ""}</Text>
-              </View>
-            </View>
-            <View style={styles.likeBtn}>
-              <Text style={{ fontSize: 18 }}>❤️</Text>
+            <View style={styles.likes} accessible accessibilityLabel={`${likeCount} j'aime`}>
+              <Icon name="heart" size={20} color={colors.tomato} />
               <Text style={styles.likeCount}>{likeCount}</Text>
             </View>
           </View>
         </ScrollView>
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 100 },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: COLORS.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: SCREEN_H * 0.75, overflow: "hidden" },
-  handle: { width: 36, height: 4, backgroundColor: COLORS.border, borderRadius: 2, alignSelf: "center", marginTop: 12, marginBottom: 4 },
-  photo: { height: 180, width: "100%" },
-  photoPlaceholder: { backgroundColor: COLORS.cardLight, alignItems: "center", justifyContent: "center" },
-  body: { padding: 20 },
-  titleRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: 16 },
-  restaurantName: { fontSize: 20, fontWeight: "800", color: COLORS.textPrimary, letterSpacing: -0.5 },
-  dishName: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-  cuisineLabel: { color: `${COLORS.primary}cc` },
-  closeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.cardLight, alignItems: "center", justifyContent: "center", marginLeft: 8 },
-  closeBtnText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: "700" },
-  scoreRow: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 20 },
-  scoreBadge: { width: 64, height: 64, borderRadius: 16, backgroundColor: `${COLORS.primary}15`, borderWidth: 2, alignItems: "center", justifyContent: "center" },
-  scoreNum: { fontSize: 22, fontWeight: "800" },
-  scoreDenom: { fontSize: 11, color: COLORS.textMuted, fontWeight: "600" },
-  desc: { fontSize: 13, color: COLORS.textSecondary, flex: 1 },
-  footerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 16, borderTopWidth: 1, borderTopColor: COLORS.border },
-  authorRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  authorAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.cardLight, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.border },
-  authorAvatarText: { fontSize: 14, fontWeight: "800", color: COLORS.primary },
-  authorName: { fontSize: 13, fontWeight: "700", color: COLORS.textPrimary },
-  authorLevel: { fontSize: 9, color: COLORS.primary, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
-  likeBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: COLORS.cardLight, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border },
-  likeCount: { fontSize: 14, fontWeight: "700", color: COLORS.textSecondary },
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 100, justifyContent: "flex-end" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
+  // The extra 48 below the fold hides the gap when the sheet is pulled upward.
+  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: 48, marginBottom: -48 },
+  handle: { width: 40, height: 5, backgroundColor: colors.line, borderRadius: 3, alignSelf: "center", marginTop: 10, marginBottom: 10 },
+  photo: { height: PHOTO_H, marginHorizontal: 12, borderRadius: 20 },
+  photoEmpty: { alignItems: "center", justifyContent: "center" },
+  close: { position: "absolute", top: 37, right: 24 },
+  sticker: { position: "absolute", right: 28, top: 25 + PHOTO_H - 44 },
+  body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20 },
+  dish: { ...text.title, fontSize: 34, lineHeight: 35, paddingRight: STICKER_W + 16 },
+  verdict: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.inkSoft, marginTop: 4, marginBottom: 14 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  meta: { ...text.body, flex: 1 },
+  desc: { ...text.body, color: colors.inkSoft, marginTop: 10 },
+  footer: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
+  likes: { flexDirection: "row", alignItems: "center", gap: 6 },
+  likeCount: { fontFamily: fonts.displayBold, fontSize: 22, color: colors.ink, fontVariant: ["tabular-nums"] },
 });

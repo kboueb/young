@@ -1,93 +1,108 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator, Alert } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "../stores/useAuthStore";
-import { COLORS } from "../types";
+import { colors, text } from "../theme";
+import { Button, Field, Segmented, StickIn } from "../components/ui";
+import { ScoreSticker } from "../components/Sticker";
+
+const MODES = [
+  { key: "login", label: "Connexion" },
+  { key: "register", label: "Inscription" },
+] as const;
+
+type Mode = (typeof MODES)[number]["key"];
 
 export default function AuthScreen() {
   const { login, register } = useAuthStore();
-  const [isLogin, setIsLogin] = useState(true);
+  const insets = useSafeAreaInsets();
+  const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(false);
+  const isLogin = mode === "login";
 
   const handleSubmit = async () => {
-    if (!email || !password) { Alert.alert("Erreur", "Remplis tous les champs"); return; }
+    if (!email || !password || (!isLogin && !username)) {
+      Alert.alert("Il manque quelque chose", "Remplis tous les champs pour continuer.");
+      return;
+    }
     setLoading(true);
     const err = isLogin
       ? await login(email, password)
       : await register(email, password, username);
     setLoading(false);
-    if (err) Alert.alert("Erreur", err);
+    if (err) Alert.alert(isLogin ? "Connexion impossible" : "Inscription impossible", err);
   };
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.container}>
-      <View style={styles.inner}>
-        {/* Logo */}
-        <View style={styles.logoBox}>
-          <Text style={styles.logoIcon}>🍴</Text>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.stickers} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <StickIn delay={80} style={styles.stickerA}><ScoreSticker score={9.5} width={148} tilt={-7} /></StickIn>
+          <StickIn delay={200} style={styles.stickerB}><ScoreSticker score={7} width={104} tilt={6} /></StickIn>
+          <StickIn delay={320} style={styles.stickerC}><ScoreSticker score={4.5} width={76} tilt={-3} /></StickIn>
         </View>
-        <Text style={styles.title}>ForkMap</Text>
-        <Text style={styles.subtitle}>La carte des gourmands</Text>
+
+        <Text style={styles.wordmark} accessibilityRole="header">ForkMap</Text>
+        <Text style={styles.tagline}>La carte des gourmands. Chaque plat a sa note, collée là où on le mange.</Text>
 
         <View style={styles.form}>
+          <Segmented options={MODES} value={mode} onChange={setMode} />
           {!isLogin && (
-            <TextInput
-              style={styles.input}
-              placeholder="Pseudo"
-              placeholderTextColor={COLORS.textMuted}
+            <Field
+              label="Pseudo"
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="username"
             />
           )}
-          <TextInput
-            style={styles.input}
-            placeholder="Email"
-            placeholderTextColor={COLORS.textMuted}
+          <Field
+            label="Email"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
+            autoCorrect={false}
             keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
           />
-          <TextInput
-            style={styles.input}
-            placeholder="Mot de passe"
-            placeholderTextColor={COLORS.textMuted}
+          <Field
+            label="Mot de passe"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            textContentType={isLogin ? "password" : "newPassword"}
+            onSubmitEditing={handleSubmit}
+            returnKeyType="go"
           />
-
-          <TouchableOpacity style={styles.btn} onPress={handleSubmit} disabled={loading} activeOpacity={0.85}>
-            {loading
-              ? <ActivityIndicator color="#fff" />
-              : <Text style={styles.btnText}>{isLogin ? "Connexion" : "Créer mon compte"}</Text>
-            }
-          </TouchableOpacity>
+          <Button
+            label={isLogin ? "Se connecter" : "Créer mon compte"}
+            onPress={handleSubmit}
+            loading={loading}
+            style={{ marginTop: 8 }}
+          />
         </View>
-
-        <TouchableOpacity onPress={() => setIsLogin(!isLogin)} style={{ marginTop: 24 }}>
-          <Text style={styles.toggle}>
-            {isLogin ? "Pas de compte ? S'inscrire" : "Déjà inscrit ? Connexion"}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  inner: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  logoBox: { width: 72, height: 72, borderRadius: 20, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center", marginBottom: 16, shadowColor: COLORS.primary, shadowOpacity: 0.4, shadowRadius: 20, elevation: 10 },
-  logoIcon: { fontSize: 32 },
-  title: { fontSize: 32, fontWeight: "800", color: COLORS.textPrimary, letterSpacing: -1 },
-  subtitle: { fontSize: 14, color: COLORS.textSecondary, marginBottom: 40, marginTop: 4 },
-  form: { width: "100%", gap: 12 },
-  input: { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: COLORS.textPrimary },
-  btn: { backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 16, alignItems: "center", shadowColor: COLORS.primary, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8, marginTop: 4 },
-  btnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
-  toggle: { color: COLORS.textSecondary, fontSize: 13, textDecorationLine: "underline" },
+  container: { flex: 1, backgroundColor: colors.ground },
+  content: { flexGrow: 1, paddingHorizontal: 24 },
+  stickers: { height: 168, marginBottom: 20 },
+  stickerA: { position: "absolute", left: 0, top: 8 },
+  stickerB: { position: "absolute", left: 132, top: 78 },
+  stickerC: { position: "absolute", left: 206, top: 18 },
+  wordmark: { ...text.title, fontSize: 68, lineHeight: 66, letterSpacing: -1 },
+  tagline: { ...text.body, color: colors.inkSoft, marginTop: 8, maxWidth: 320 },
+  form: { gap: 16, marginTop: 36 },
 });

@@ -1,8 +1,10 @@
+import type { IconName } from "../components/ui";
+
 export type CuisineType = "senegalese" | "french" | "asian" | "african" | "fast-food" | "other";
 
-export const cuisineEmoji: Record<CuisineType, string> = {
-  senegalese: "🍲", french: "🥐", asian: "🍜",
-  african: "🥘", "fast-food": "🍔", other: "🍽️",
+export const cuisineIcon: Record<CuisineType, IconName> = {
+  senegalese: "rice", french: "baguette", asian: "noodles",
+  african: "pot-steam-outline", "fast-food": "hamburger", other: "silverware-fork-knife",
 };
 
 export const cuisineLabels: Record<CuisineType, string> = {
@@ -45,25 +47,13 @@ export interface Badge {
 export const LEVEL_THRESHOLDS = [0, 200, 500, 1000, 2000, 4000, 8000];
 export const LEVEL_TITLES = ["Curieux","Gourmand","Gourmet Explorer","Critique","Chef","Légende","Dieu de la fourchette"];
 
-export const BADGE_INFO: Record<string, { label: string; emoji: string; desc: string }> = {
-  first_spot:  { label: "Premier Pas",   emoji: "🌟", desc: "Ajouté ton premier spot" },
-  pioneer:     { label: "Pionnier",      emoji: "🏴", desc: "Premier à noter un restaurant" },
-  carnivore:   { label: "Carnivore",     emoji: "🥩", desc: "5 plats de viande notés" },
-  night_owl:   { label: "Noctambule",    emoji: "🦉", desc: "Spot ajouté après 22h" },
-  loyal:       { label: "Fidèle",        emoji: "💎", desc: "3+ notes au même restaurant" },
-  top10:       { label: "Top 10",        emoji: "🏆", desc: "Atteint le top 10" },
-};
+export type BadgeTone = "banana" | "cobalt" | "tomato" | "leaf";
 
-// Design tokens
-export const COLORS = {
-  primary: "#FF5C00",
-  bg: "#0D0D0D",
-  card: "#1A1A1A",
-  cardLight: "#262626",
-  border: "#333333",
-  textPrimary: "#F5F5F5",
-  textSecondary: "#999999",
-  textMuted: "#666666",
-  success: "#22C55E",
-  danger: "#EF4444",
+export const BADGE_INFO: Record<string, { label: string; icon: IconName; tone: BadgeTone; desc: string }> = {
+  first_spot:  { label: "Premier pas", icon: "star-four-points", tone: "banana", desc: "Ajouter ton premier spot" },
+  pioneer:     { label: "Pionnier",    icon: "flag-variant",     tone: "cobalt", desc: "Être le premier à noter un restaurant" },
+  carnivore:   { label: "Carnivore",   icon: "food-steak",       tone: "tomato", desc: "Noter 5 plats de viande" },
+  night_owl:   { label: "Noctambule",  icon: "owl",              tone: "cobalt", desc: "Ajouter un spot après 22 h" },
+  loyal:       { label: "Fidèle",      icon: "diamond-stone",    tone: "leaf",   desc: "Noter 3 plats au même restaurant" },
+  top10:       { label: "Top 10",      icon: "trophy",           tone: "banana", desc: "Entrer dans le top 10" },
 };
