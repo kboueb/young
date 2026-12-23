@@ -191,7 +191,7 @@
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
     // Retours autorisés après une connexion Google : l'app (youtag://) et Expo Go en développement (exp://, à retirer avant la mise en ligne).
-    "additional_redirect_urls": ["youtag://**", "exp://**"],
+    "additional_redirect_urls": ["youtag://**", "exp://**", "https://youtag.vercel.app", "https://youtag.vercel.app/**"],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.

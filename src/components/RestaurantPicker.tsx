@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import type { PlaceKind, Restaurant } from "../types";
-import { KINDS } from "../lib/kinds";
+import { categoryLabels, cuisineLabels, type PlaceKind, type Restaurant } from "../types";
+import { KINDS, typeLabelOfPlace } from "../lib/kinds";
 import type { RestaurantChoice } from "../stores/useSpotsStore";
 import { distanceMeters } from "../lib/geo";
 import { formatDistance, OSM_ATTRIBUTION, searchByName, searchNearby, type OsmPlace } from "../lib/osm";
@@ -170,21 +170,21 @@ export default function RestaurantPicker({ kind, origin, originLabel, locating, 
 function ResultRow({ kind, row, first, selected, onPress }: { kind: PlaceKind; row: Row; first: boolean; selected: boolean; onPress: () => void }) {
   const name = row.kind === "existing" ? row.restaurant.name : row.place.name;
   const address = row.kind === "existing" ? row.restaurant.address : row.place.address;
-  const distance = row.kind === "existing" ? row.distance : row.place.distance;
+  const distance = formatDistance(row.kind === "existing" ? row.distance : row.place.distance);
   // L'étoile signale un lieu qui a déjà au moins une note.
   const noted = row.kind === "existing" && row.count > 0;
-  const detail = [
-    row.kind === "existing" ? (row.count > 0 ? KINDS[kind].count(row.count) : "Pas encore noté") : null,
-    address,
-    formatDistance(distance),
-  ].filter(Boolean).join(" · ");
+  const type = row.kind === "existing"
+    ? typeLabelOfPlace(row.restaurant)
+    : row.place.cuisine ? cuisineLabels[row.place.cuisine] : row.place.category ? categoryLabels[row.place.category] : null;
+  // Deux lieux du même nom se distinguent par leur type, leur rue et leur quartier ; la distance reste lisible à droite.
+  const detail = [noted ? KINDS[kind].count(row.count) : null, type, address].filter(Boolean).join(" · ");
 
   return (
     <PressableScale
       onPress={onPress}
       accessibilityRole="radio"
       selected={selected}
-      accessibilityLabel={`${name}, ${detail}`}
+      accessibilityLabel={[name, detail, distance].filter(Boolean).join(", ")}
       style={[styles.row, !first && styles.rowDivider, selected && styles.rowSelected]}
     >
       <View style={[styles.rowIcon, noted && styles.rowIconKnown]}>
@@ -192,8 +192,9 @@ function ResultRow({ kind, row, first, selected, onPress }: { kind: PlaceKind; r
       </View>
       <View style={{ flex: 1 }}>
         <Text style={text.bodyStrong} numberOfLines={1}>{name}</Text>
-        <Text style={text.small} numberOfLines={1}>{detail}</Text>
+        {detail ? <Text style={text.small} numberOfLines={2}>{detail}</Text> : null}
       </View>
+      <Text style={[text.small, styles.distance]}>{distance}</Text>
       {selected ? <Icon name="check-circle" size={22} color={colors.leaf} /> : null}
     </PressableScale>
   );
@@ -207,6 +208,7 @@ const styles = StyleSheet.create({
   rowDivider: { borderTopWidth: 1, borderTopColor: colors.line, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
   rowSelected: { backgroundColor: colors.leafTint, borderTopColor: "transparent", borderTopLeftRadius: 14, borderTopRightRadius: 14 },
   rowIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.sunk, alignItems: "center", justifyContent: "center" },
+  distance: { fontVariant: ["tabular-nums"], color: colors.inkMuted },
   rowIconKnown: { backgroundColor: colors.banana },
   status: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
   statusText: { paddingVertical: 4 },

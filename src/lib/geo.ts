@@ -14,3 +14,23 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string> 
     return data.display_name?.split(",").slice(0, 3).join(",") || "Position inconnue";
   } catch { return "Position inconnue"; }
 }
+
+/** « Commune de Hann Bel-Air » → « Hann Bel-Air » : les découpages administratifs perdent leur préfixe. */
+function bareArea(name: string): string {
+  return name.replace(/^(commune d'arrondissement|commune|arrondissement)\s+(des|de la|de|du|d')\s*/i, "").trim();
+}
+
+/**
+ * La rue et le quartier d'un point (« Avenue Cheikh Anta Diop, Almadies »), pour distinguer deux lieux du même nom.
+ * La ville est ajoutée hors de Dakar. Null si rien n'est connu ou si la recherche échoue.
+ */
+export async function streetAndArea(lat: number, lng: number): Promise<string | null> {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&zoom=18&addressdetails=1`, { headers: { "Accept-Language": "fr" } });
+    const a = (await res.json()).address ?? {};
+    const area = a.neighbourhood ?? a.suburb ?? a.quarter ?? a.city_district;
+    const city = a.city ?? a.town ?? a.village;
+    const parts = [a.road, area ? bareArea(area) : null, city && city !== "Dakar" ? city : null].filter(Boolean) as string[];
+    return parts.length ? [...new Set(parts)].join(", ") : null;
+  } catch { return null; }
+}

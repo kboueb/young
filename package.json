@@ -7,7 +7,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "build:web": "expo export --platform web"
+    "build:web": "expo export --platform web",
+    "deploy:web": "sh scripts/deploy-web.sh"
   },
   "dependencies": {
     "@expo-google-fonts/sofia-sans": "^0.4.3",

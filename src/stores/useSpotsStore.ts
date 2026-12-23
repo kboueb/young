@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import type { OsmPlace } from "../lib/osm";
 import type { CuisineType, PlaceCategory, PlaceKind, Profile, Restaurant, RestoStyle, Spot } from "../types";
 import { kindOf } from "../lib/kinds";
+import { streetAndArea } from "../lib/geo";
 
 // ---------- Données de démonstration (sans Supabase) ----------
 
@@ -233,6 +234,9 @@ export const useSpotsStore = create<SpotsState>((set) => ({
     const row = choice.kind === "osm"
       ? { ...described, name: choice.place.name, lat: choice.place.lat, lng: choice.place.lng, address: choice.place.address, osm_type: choice.place.osm_type, osm_id: choice.place.osm_id }
       : { ...described, name: choice.name.trim(), lat: choice.lat, lng: choice.lng, address: choice.address, osm_type: null, osm_id: null };
+
+    // OpenStreetMap donne rarement une adresse : sans elle, deux lieux du même nom sont indiscernables.
+    if (!row.address && isSupabaseConfigured) row.address = await streetAndArea(row.lat, row.lng);
 
     const remember = (place: Restaurant) => {
       set((state) => state.places.some((p) => p.id === place.id) ? state : { places: [...state.places, place] });
